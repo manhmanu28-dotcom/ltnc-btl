@@ -7,12 +7,16 @@ import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.protocol.ActionType;
 import com.auction.server.network.protocol.SocketRequest;
 import com.auction.server.network.protocol.SocketResponse;
+import com.auction.server.service.EmailOtpService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,12 +26,18 @@ class AuthenticationFlowTest {
     private String databaseUrl;
     private AuctionServer server;
     private AuctionSocketClient client;
+    private final Map<String, String> sentOtps = new ConcurrentHashMap<>();
 
     @BeforeEach
     void start() throws Exception {
         databaseUrl = "jdbc:sqlite:" + directory.resolve("accounts.db");
         DBConnection.resetInstance();
         DBConnection.getInstance(databaseUrl);
+        sentOtps.clear();
+        EmailOtpService.getInstance().clearAll();
+        EmailOtpService.getInstance().setResendCooldown(Duration.ZERO);
+        EmailOtpService.getInstance().setEmailSender((toEmail, username, otpCode) ->
+                sentOtps.put(toEmail.toLowerCase(), otpCode));
         startServer();
     }
 
@@ -42,13 +52,25 @@ class AuthenticationFlowTest {
     void stop() {
         client.close();
         server.close();
+        EmailOtpService.getInstance().clearAll();
+        EmailOtpService.getInstance().resetDefaultSender();
         DBConnection.resetInstance();
     }
 
     private SocketResponse register(String username, String password) {
+        String email = "user@example.com";
+        SocketResponse otpResp = client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                .putPayload("username", username)
+                .putPayload("password", password)
+                .putPayload("email", email));
+        if (!otpResp.isSuccess()) {
+            return otpResp;
+        }
+        String otp = sentOtps.get(email.toLowerCase());
         return client.sendRequest(SocketRequest.of(ActionType.REGISTER)
                 .putPayload("username", username).putPayload("password", password)
-                .putPayload("email", "user@example.com")
+                .putPayload("email", email)
+                .putPayload("otpCode", otp)
                 .putPayload("role", "ADMIN").putPayload("balance", 100_000_000));
     }
 
@@ -116,5 +138,41 @@ class AuthenticationFlowTest {
                 .putPayload("amount", 100_000).putPayload("balance", 100_000_000));
         assertFalse(bid.isSuccess());
         assertTrue(bid.getMessage().contains("đăng nhập"));
+    }
+
+    @Test
+    void requiresExactEmailOtpBeforeCreatingAccount() {
+        String email = "otp_check@example.com";
+        // Không có OTP -> từ chối
+        assertFalse(client.sendRequest(SocketRequest.of(ActionType.REGISTER)
+                .putPayload("username", "otp_user")
+                .putPayload("password", "longPassword123")
+                .putPayload("email", email)).isSuccess());
+
+        // Bước 1: Yêu cầu gửi OTP
+        assertTrue(client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                .putPayload("username", "otp_user")
+                .putPayload("password", "longPassword123")
+                .putPayload("email", email)).isSuccess());
+        String actualOtp = sentOtps.get(email);
+        assertNotNull(actualOtp);
+        assertTrue(actualOtp.matches("\\d{6}"));
+
+        // Nhập sai OTP -> từ chối và chưa tạo tài khoản
+        String wrongOtp = actualOtp.equals("000000") ? "111111" : "000000";
+        assertFalse(client.sendRequest(SocketRequest.of(ActionType.REGISTER)
+                .putPayload("username", "otp_user")
+                .putPayload("password", "longPassword123")
+                .putPayload("email", email)
+                .putPayload("otpCode", wrongOtp)).isSuccess());
+        assertTrue(new UserDAO().findByUsername("otp_user").isEmpty());
+
+        // Nhập đúng OTP -> tạo tài khoản thành công
+        assertTrue(client.sendRequest(SocketRequest.of(ActionType.REGISTER)
+                .putPayload("username", "otp_user")
+                .putPayload("password", "longPassword123")
+                .putPayload("email", email)
+                .putPayload("otpCode", actualOtp)).isSuccess());
+        assertTrue(new UserDAO().findByUsername("otp_user").isPresent());
     }
 }

@@ -1,11 +1,19 @@
 package com.auction.server.network;
 
+import com.auction.server.dao.AuctionDAO;
+import com.auction.server.dao.FollowDAO;
+import com.auction.server.dao.ItemDAO;
+import com.auction.server.dao.NotificationDAO;
+import com.auction.server.dao.UserDAO;
+import com.auction.server.dao.WalletDAO;
+import com.auction.server.database.DBConnection;
 import com.auction.server.exception.AuctionException;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.auction.AuctionStatus;
 import com.auction.server.model.auction.AutoBidConfig;
 import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
+import com.auction.server.model.entity.Seller;
 import com.auction.server.model.entity.User;
 import com.auction.server.service.AuthenticationService;
 import com.auction.server.model.item.Item;
@@ -28,8 +36,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -138,6 +149,21 @@ public class ClientHandler implements Runnable, Closeable {
                         .putData("auctionCount", auctionManager.getAllAuctions().size())
                         .putData("connectedClients", broadcastManager.getConnectedClientCount());
 
+            case REQUEST_REGISTER_OTP:
+                return handleRequestRegisterOtp(request);
+
+            case VERIFY_REGISTER_OTP:
+                return handleVerifyRegisterOtp(request);
+
+            case REQUEST_PASSWORD_RESET_OTP:
+                return handleRequestPasswordResetOtp(request);
+
+            case VERIFY_PASSWORD_RESET_OTP:
+                return handleVerifyPasswordResetOtp(request);
+
+            case RESET_PASSWORD:
+                return handleResetPassword(request);
+
             case LOGIN:
                 return handleLogin(request);
 
@@ -146,6 +172,39 @@ public class ClientHandler implements Runnable, Closeable {
 
             case LOGOUT:
                 return handleLogout(request);
+
+            case GET_PROFILE:
+                return handleGetProfile(request);
+
+            case UPDATE_PROFILE:
+                return handleUpdateProfile(request);
+
+            case SWITCH_ROLE:
+                return handleSwitchRole(request);
+
+            case GET_SELLER_PROFILE:
+                return handleGetSellerProfile(request);
+
+            case FOLLOW_SELLER:
+                return handleFollowSeller(request);
+
+            case UNFOLLOW_SELLER:
+                return handleUnfollowSeller(request);
+
+            case GET_NOTIFICATIONS:
+                return handleGetNotifications(request);
+
+            case MARK_NOTIFICATIONS_READ:
+                return handleMarkNotificationsRead(request);
+
+            case GET_WALLET:
+                return handleGetWallet(request);
+
+            case DEPOSIT:
+                return handleDeposit(request);
+
+            case WITHDRAW:
+                return handleWithdraw(request);
 
             case GET_AUCTIONS:
                 return handleGetAuctions(request);
@@ -180,25 +239,91 @@ public class ClientHandler implements Runnable, Closeable {
     // CÁC PHƯƠNG THỨC XỬ LÝ NGHIỆP VỤ CHI TIẾT CHO TỪNG ACTION TYPE
     // =========================================================================
 
+    private SocketResponse handleRequestRegisterOtp(SocketRequest request) {
+        String username = request.getPayloadString("username");
+        String email = request.getPayloadString("email");
+        new AuthenticationService().requestRegistrationOtp(username, passwordOf(request), email);
+        return SocketResponse.ok(request,
+                        "Đã gửi mã xác minh OTP 6 chữ số tới " + email.trim()
+                                + ". Vui lòng kiểm tra hộp thư (kể cả Spam) để nhập mã ở bước 2.")
+                .putData("email", email.trim())
+                .putData("expiresInSeconds", 300);
+    }
+
+    private SocketResponse handleVerifyRegisterOtp(SocketRequest request) {
+        String email = request.getPayloadString("email");
+        String otpCode = request.getPayloadString("otpCode");
+        String verificationToken = new AuthenticationService().verifyRegistrationOtp(email, otpCode);
+        return SocketResponse.ok(request,
+                        "Xác minh mã OTP thành công! Mời bạn thiết lập tên đăng nhập và mật khẩu.")
+                .putData("email", email.trim())
+                .putData("verificationToken", verificationToken);
+    }
+
+    private SocketResponse handleRequestPasswordResetOtp(SocketRequest request) {
+        String email = request.getPayloadString("email");
+        new AuthenticationService().requestPasswordResetOtp(email);
+        return SocketResponse.ok(request,
+                        "Đã gửi mã OTP khôi phục mật khẩu tới " + email.trim()
+                                + ". Vui lòng kiểm tra hộp thư (kể cả Spam).")
+                .putData("email", email.trim())
+                .putData("expiresInSeconds", 300);
+    }
+
+    private SocketResponse handleVerifyPasswordResetOtp(SocketRequest request) {
+        String email = request.getPayloadString("email");
+        String otpCode = request.getPayloadString("otpCode");
+        String resetToken = new AuthenticationService().verifyPasswordResetOtp(email, otpCode);
+        return SocketResponse.ok(request,
+                        "Xác minh mã OTP thành công! Mời bạn nhập mật khẩu mới.")
+                .putData("email", email.trim())
+                .putData("resetToken", resetToken);
+    }
+
+    private SocketResponse handleResetPassword(SocketRequest request) {
+        String email = request.getPayloadString("email");
+        String resetToken = request.getPayloadString("resetToken");
+        Object rawNewPass = request.getPayload().get("newPassword");
+        String newPassword = rawNewPass instanceof String value ? value : passwordOf(request);
+        String username = new AuthenticationService().resetPassword(email, resetToken, newPassword);
+        return SocketResponse.ok(request, "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.")
+                .putData("username", username);
+    }
+
     private SocketResponse handleLogin(SocketRequest request) {
         this.authenticatedUser = null;
         this.authenticatedBidder = null;
         User user = new AuthenticationService().login(request.getPayloadString("username"), passwordOf(request));
         this.authenticatedUser = user;
+        double balance;
         if (user instanceof Bidder bidder) {
             this.authenticatedBidder = activeBidders.computeIfAbsent(bidder.getId(), id -> bidder);
+            balance = this.authenticatedBidder.getBalance();
+        } else {
+            balance = new UserDAO().findBalance(user.getId());
         }
+        int unreadNotifications = new NotificationDAO().countUnread(user.getId());
         return SocketResponse.ok(request, "Đăng nhập thành công!")
                 .putData("clientId", clientId)
                 .putData("userId", user.getId())
                 .putData("username", user.getUsername())
-                .putData("role", user.getRoleName());
+                .putData("displayName", user.getDisplayName())
+                .putData("email", user.getEmail())
+                .putData("bio", user.getBio())
+                .putData("phone", user.getPhone())
+                .putData("role", user.getRoleName())
+                .putData("balance", balance)
+                .putData("unreadNotifications", unreadNotifications);
     }
 
     private SocketResponse handleRegister(SocketRequest request) {
-        User user = new AuthenticationService().register(request.getPayloadString("username"),
-                passwordOf(request), request.getPayloadString("email"));
-        return SocketResponse.ok(request, "Đăng ký thành công. Bạn có thể đăng nhập ngay.")
+        User user = new AuthenticationService().register(
+                request.getPayloadString("username"),
+                passwordOf(request),
+                request.getPayloadString("email"),
+                request.getPayloadString("verificationToken"),
+                request.getPayloadString("otpCode"));
+        return SocketResponse.ok(request, "Xác minh OTP và tạo tài khoản thành công! Bạn có thể đăng nhập ngay.")
                 .putData("userId", user.getId())
                 .putData("username", user.getUsername());
     }
@@ -214,6 +339,358 @@ public class ClientHandler implements Runnable, Closeable {
         return SocketResponse.ok(request, "Đã đăng xuất khỏi phiên làm việc.");
     }
 
+    // =========================================================================
+    // HỒ SƠ CÁ NHÂN, CHUYỂN ĐỔI VAI TRÒ, THEO DÕI SELLER, THÔNG BÁO & VÍ TIỀN
+    // =========================================================================
+
+    private SocketResponse handleGetProfile(SocketRequest request) {
+        User user = requireAuthenticatedUser();
+        UserDAO userDAO = new UserDAO();
+        User fresh = userDAO.findById(user.getId()).orElse(user);
+        this.authenticatedUser = fresh;
+
+        double balance = currentUserBalance(fresh, userDAO);
+        double heldBalance = (this.authenticatedBidder != null) ? this.authenticatedBidder.getHeldBalance() : 0.0;
+        double availableBalance = Math.max(0.0, balance - heldBalance);
+        double rating = (fresh instanceof Seller s) ? s.getRating() : 5.0;
+
+        FollowDAO followDAO = new FollowDAO();
+        List<FollowDAO.FollowerSummary> followers = followDAO.findFollowers(fresh.getId());
+        List<Map<String, Object>> listedAuctions = buildSellerListedAuctions(fresh.getId());
+        int unreadNotifications = new NotificationDAO().countUnread(fresh.getId());
+
+        return SocketResponse.ok(request, "Tải hồ sơ cá nhân thành công.")
+                .putData("userId", fresh.getId())
+                .putData("username", fresh.getUsername())
+                .putData("displayName", fresh.getDisplayName())
+                .putData("email", fresh.getEmail())
+                .putData("bio", fresh.getBio())
+                .putData("phone", fresh.getPhone())
+                .putData("role", fresh.getRoleName())
+                .putData("canBid", fresh.canBid())
+                .putData("canCreateAuction", fresh.canCreateAuction())
+                .putData("balance", balance)
+                .putData("availableBalance", availableBalance)
+                .putData("heldBalance", heldBalance)
+                .putData("rating", rating)
+                .putData("followerCount", followers.size())
+                .putData("followers", toFollowerDtoList(followers))
+                .putData("listedAuctions", listedAuctions)
+                .putData("unreadNotifications", unreadNotifications);
+    }
+
+    private SocketResponse handleUpdateProfile(SocketRequest request) {
+        User user = requireAuthenticatedUser();
+        String displayName = request.getPayloadString("displayName");
+        String email = request.getPayloadString("email");
+        String phone = request.getPayloadString("phone");
+        String bio = request.getPayloadString("bio");
+
+        if (displayName == null || displayName.isBlank()) {
+            displayName = user.getUsername();
+        } else if (displayName.length() > 80) {
+            throw new IllegalArgumentException("Tên hiển thị tối đa 80 ký tự.");
+        }
+        if (email == null || email.isBlank()) {
+            email = user.getEmail();
+        } else if (email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Email không hợp lệ.");
+        }
+        if (phone == null) {
+            phone = "";
+        } else if (phone.length() > 24) {
+            throw new IllegalArgumentException("Số điện thoại tối đa 24 ký tự.");
+        }
+        if (bio == null) {
+            bio = "";
+        } else if (bio.length() > 300) {
+            throw new IllegalArgumentException("Giới thiệu bản thân tối đa 300 ký tự.");
+        }
+
+        UserDAO userDAO = new UserDAO();
+        userDAO.updateProfile(user.getId(), displayName, bio, phone, email);
+        user.setDisplayName(displayName);
+        user.setEmail(email);
+        user.setPhone(phone);
+        user.setBio(bio);
+
+        return SocketResponse.ok(request, "Cập nhật thông tin cá nhân thành công!")
+                .putData("userId", user.getId())
+                .putData("username", user.getUsername())
+                .putData("displayName", user.getDisplayName())
+                .putData("email", user.getEmail())
+                .putData("phone", user.getPhone())
+                .putData("bio", user.getBio())
+                .putData("role", user.getRoleName());
+    }
+
+    private SocketResponse handleSwitchRole(SocketRequest request) {
+        User user = requireAuthenticatedUser();
+        if ("ADMIN".equalsIgnoreCase(user.getRoleName())) {
+            throw new IllegalArgumentException("Tài khoản Quản trị viên không thể chuyển vai trò.");
+        }
+        String targetRole = request.getPayloadString("role");
+        if (targetRole == null || (!"BIDDER".equalsIgnoreCase(targetRole) && !"SELLER".equalsIgnoreCase(targetRole))) {
+            throw new IllegalArgumentException("Vai trò chỉ được chuyển giữa BIDDER (Người đấu giá) và SELLER (Người bán).");
+        }
+        String normalizedRole = targetRole.trim().toUpperCase();
+
+        if ("SELLER".equals(normalizedRole) && this.authenticatedBidder != null
+                && this.authenticatedBidder.getHeldBalance() > 0) {
+            throw new IllegalArgumentException(String.format(
+                    "Bạn đang có %,.0f VNĐ bị phong tỏa trong phiên đấu giá đang dẫn đầu, chưa thể chuyển sang Người bán.",
+                    this.authenticatedBidder.getHeldBalance()));
+        }
+
+        UserDAO userDAO = new UserDAO();
+        DBConnection db = DBConnection.getInstance();
+        synchronized (db) {
+            // Lưu số dư hiện hành xuống CSDL trước khi đổi vai trò để không bị mất tiền trong ví
+            double latestBalance = currentUserBalance(user, userDAO);
+            userDAO.updateBalance(user.getId(), latestBalance);
+            userDAO.updateRole(user.getId(), normalizedRole);
+            User updated = userDAO.findById(user.getId())
+                    .orElseThrow(() -> new IllegalStateException("Không tìm thấy tài khoản sau khi cập nhật vai trò."));
+            this.authenticatedUser = updated;
+            if (updated instanceof Bidder bidder) {
+                Bidder existing = activeBidders.get(bidder.getId());
+                if (existing != null) {
+                    existing.setBalance(latestBalance);
+                    this.authenticatedBidder = existing;
+                } else {
+                    bidder.setBalance(latestBalance);
+                    activeBidders.put(bidder.getId(), bidder);
+                    this.authenticatedBidder = bidder;
+                }
+            } else {
+                this.authenticatedBidder = null;
+                Bidder existing = activeBidders.get(updated.getId());
+                if (existing != null && existing.getHeldBalance() <= 0) {
+                    activeBidders.remove(updated.getId());
+                }
+            }
+        }
+
+        double balance = currentUserBalance(this.authenticatedUser, userDAO);
+        double heldBalance = (this.authenticatedBidder != null) ? this.authenticatedBidder.getHeldBalance() : 0.0;
+        String roleLabel = "SELLER".equals(normalizedRole) ? "Người bán (SELLER)" : "Người đấu giá (BIDDER)";
+        return SocketResponse.ok(request, "Đã chuyển sang chế độ " + roleLabel + " thành công!")
+                .putData("userId", this.authenticatedUser.getId())
+                .putData("username", this.authenticatedUser.getUsername())
+                .putData("role", this.authenticatedUser.getRoleName())
+                .putData("canBid", this.authenticatedUser.canBid())
+                .putData("canCreateAuction", this.authenticatedUser.canCreateAuction())
+                .putData("balance", balance)
+                .putData("availableBalance", Math.max(0.0, balance - heldBalance))
+                .putData("heldBalance", heldBalance);
+    }
+
+    private SocketResponse handleGetSellerProfile(SocketRequest request) {
+        String sellerId = request.getPayloadString("sellerId");
+        if (sellerId == null || sellerId.isBlank()) {
+            sellerId = (this.authenticatedUser != null) ? this.authenticatedUser.getId() : null;
+        }
+        if (sellerId == null || sellerId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người bán (sellerId).");
+        }
+        sellerId = sellerId.trim();
+
+        UserDAO userDAO = new UserDAO();
+        Optional<User> sellerOpt = userDAO.findById(sellerId);
+        String username = sellerOpt.map(User::getUsername).orElse(sellerId);
+        String displayName = sellerOpt.map(User::getDisplayName).orElse(username);
+        String bio = sellerOpt.map(User::getBio).orElse("");
+        String email = sellerOpt.map(User::getEmail).orElse("");
+        String role = sellerOpt.map(User::getRoleName).orElse("SELLER");
+        double rating = sellerOpt.filter(u -> u instanceof Seller).map(u -> ((Seller) u).getRating()).orElse(5.0);
+
+        FollowDAO followDAO = new FollowDAO();
+        List<FollowDAO.FollowerSummary> followers = followDAO.findFollowers(sellerId);
+        boolean isSelf = this.authenticatedUser != null && sellerId.equals(this.authenticatedUser.getId());
+        boolean following = !isSelf && this.authenticatedUser != null
+                && followDAO.isFollowing(this.authenticatedUser.getId(), sellerId);
+        List<Map<String, Object>> listedAuctions = buildSellerListedAuctions(sellerId);
+
+        return SocketResponse.ok(request, "Tải trang cá nhân người bán thành công.")
+                .putData("sellerId", sellerId)
+                .putData("username", username)
+                .putData("displayName", displayName)
+                .putData("bio", bio)
+                .putData("email", email)
+                .putData("role", role)
+                .putData("rating", rating)
+                .putData("isSelf", isSelf)
+                .putData("following", following)
+                .putData("followerCount", followers.size())
+                .putData("followers", toFollowerDtoList(followers))
+                .putData("listedAuctions", listedAuctions);
+    }
+
+    private SocketResponse handleFollowSeller(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        String sellerId = request.getPayloadString("sellerId");
+        if (sellerId == null || sellerId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người bán cần theo dõi.");
+        }
+        sellerId = sellerId.trim();
+        if (sellerId.equals(currentUser.getId())) {
+            throw new IllegalArgumentException("Bạn không thể tự theo dõi chính mình.");
+        }
+        UserDAO userDAO = new UserDAO();
+        if (userDAO.findById(sellerId).isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy người bán với mã: " + sellerId);
+        }
+
+        FollowDAO followDAO = new FollowDAO();
+        followDAO.follow(currentUser.getId(), sellerId);
+        List<FollowDAO.FollowerSummary> followers = followDAO.findFollowers(sellerId);
+
+        return SocketResponse.ok(request, "Đã theo dõi người bán! Bạn sẽ nhận thông báo ngay khi họ đăng sản phẩm mới.")
+                .putData("sellerId", sellerId)
+                .putData("following", true)
+                .putData("followerCount", followers.size())
+                .putData("followers", toFollowerDtoList(followers));
+    }
+
+    private SocketResponse handleUnfollowSeller(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        String sellerId = request.getPayloadString("sellerId");
+        if (sellerId == null || sellerId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người bán cần hủy theo dõi.");
+        }
+        sellerId = sellerId.trim();
+        FollowDAO followDAO = new FollowDAO();
+        followDAO.unfollow(currentUser.getId(), sellerId);
+        List<FollowDAO.FollowerSummary> followers = followDAO.findFollowers(sellerId);
+
+        return SocketResponse.ok(request, "Đã hủy theo dõi người bán.")
+                .putData("sellerId", sellerId)
+                .putData("following", false)
+                .putData("followerCount", followers.size())
+                .putData("followers", toFollowerDtoList(followers));
+    }
+
+    private SocketResponse handleGetNotifications(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        NotificationDAO notificationDAO = new NotificationDAO();
+        List<NotificationDAO.NotificationRecord> records = notificationDAO.findByUserId(currentUser.getId());
+        int unreadCount = notificationDAO.countUnread(currentUser.getId());
+
+        List<Map<String, Object>> dtoList = new ArrayList<>(records.size());
+        for (NotificationDAO.NotificationRecord record : records) {
+            dtoList.add(toNotificationDto(record));
+        }
+
+        return SocketResponse.ok(request, "Tải danh sách thông báo thành công.")
+                .putData("unreadCount", unreadCount)
+                .putData("notifications", dtoList);
+    }
+
+    private SocketResponse handleMarkNotificationsRead(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        NotificationDAO notificationDAO = new NotificationDAO();
+        notificationDAO.markAllRead(currentUser.getId());
+        return SocketResponse.ok(request, "Đã đánh dấu tất cả thông báo là đã đọc.")
+                .putData("unreadCount", 0);
+    }
+
+    private SocketResponse handleGetWallet(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        UserDAO userDAO = new UserDAO();
+        WalletDAO walletDAO = new WalletDAO();
+        double balance = currentUserBalance(currentUser, userDAO);
+        double heldBalance = (this.authenticatedBidder != null) ? this.authenticatedBidder.getHeldBalance() : 0.0;
+        double availableBalance = Math.max(0.0, balance - heldBalance);
+        List<WalletDAO.WalletTransaction> txs = walletDAO.findByUserId(currentUser.getId());
+
+        return SocketResponse.ok(request, "Tải thông tin ví tiền thành công.")
+                .putData("balance", balance)
+                .putData("availableBalance", availableBalance)
+                .putData("heldBalance", heldBalance)
+                .putData("transactions", toWalletTxDtoList(txs));
+    }
+
+    private SocketResponse handleDeposit(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        double amount = request.getRequiredPayloadDouble("amount");
+        if (!Double.isFinite(amount) || amount <= 0) {
+            throw new IllegalArgumentException("Số tiền nạp phải là số dương lớn hơn 0.");
+        }
+        if (amount > 10_000_000_000.0) {
+            throw new IllegalArgumentException("Số tiền nạp mỗi lần tối đa 10,000,000,000 VNĐ.");
+        }
+
+        UserDAO userDAO = new UserDAO();
+        WalletDAO walletDAO = new WalletDAO();
+        DBConnection db = DBConnection.getInstance();
+        WalletDAO.WalletTransaction recorded;
+        double newBalance;
+        double heldBalance;
+        List<WalletDAO.WalletTransaction> history;
+
+        synchronized (db) {
+            double currentBalance = currentUserBalance(currentUser, userDAO);
+            newBalance = currentBalance + amount;
+            if (this.authenticatedBidder != null) {
+                this.authenticatedBidder.setBalance(newBalance);
+                heldBalance = this.authenticatedBidder.getHeldBalance();
+            } else {
+                heldBalance = 0.0;
+            }
+            userDAO.updateBalance(currentUser.getId(), newBalance);
+            recorded = walletDAO.recordTransaction(currentUser.getId(), "DEPOSIT", amount, newBalance);
+            history = walletDAO.findByUserId(currentUser.getId());
+        }
+
+        return SocketResponse.ok(request, String.format("Nạp thành công +%,.0f VNĐ vào ví!", amount))
+                .putData("transaction", toWalletTxDto(recorded))
+                .putData("balance", newBalance)
+                .putData("availableBalance", Math.max(0.0, newBalance - heldBalance))
+                .putData("heldBalance", heldBalance)
+                .putData("transactions", toWalletTxDtoList(history));
+    }
+
+    private SocketResponse handleWithdraw(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        double amount = request.getRequiredPayloadDouble("amount");
+        if (!Double.isFinite(amount) || amount <= 0) {
+            throw new IllegalArgumentException("Số tiền rút phải là số dương lớn hơn 0.");
+        }
+
+        UserDAO userDAO = new UserDAO();
+        WalletDAO walletDAO = new WalletDAO();
+        DBConnection db = DBConnection.getInstance();
+        WalletDAO.WalletTransaction recorded;
+        double newBalance;
+        double heldBalance;
+        List<WalletDAO.WalletTransaction> history;
+
+        synchronized (db) {
+            double currentBalance = currentUserBalance(currentUser, userDAO);
+            heldBalance = (this.authenticatedBidder != null) ? this.authenticatedBidder.getHeldBalance() : 0.0;
+            double availableBalance = Math.max(0.0, currentBalance - heldBalance);
+            if (amount > availableBalance) {
+                throw new IllegalArgumentException(String.format(
+                        "Số dư khả dụng không đủ để rút! Khả dụng: %,.0f VNĐ (đang phong tỏa: %,.0f VNĐ).",
+                        availableBalance, heldBalance));
+            }
+            newBalance = currentBalance - amount;
+            if (this.authenticatedBidder != null) {
+                this.authenticatedBidder.setBalance(newBalance);
+            }
+            userDAO.updateBalance(currentUser.getId(), newBalance);
+            recorded = walletDAO.recordTransaction(currentUser.getId(), "WITHDRAW", amount, newBalance);
+            history = walletDAO.findByUserId(currentUser.getId());
+        }
+
+        return SocketResponse.ok(request, String.format("Rút thành công -%,.0f VNĐ từ ví!", amount))
+                .putData("transaction", toWalletTxDto(recorded))
+                .putData("balance", newBalance)
+                .putData("availableBalance", Math.max(0.0, newBalance - heldBalance))
+                .putData("heldBalance", heldBalance)
+                .putData("transactions", toWalletTxDtoList(history));
+    }
+
     private SocketResponse handleGetAuctions(SocketRequest request) {
         String statusFilter = request.getPayloadString("status");
         Collection<Auction> auctions;
@@ -224,9 +701,13 @@ public class ClientHandler implements Runnable, Closeable {
             auctions = auctionManager.getAllAuctions();
         }
 
+        Map<String, String> sellerNameCache = new HashMap<>();
+        UserDAO userDAO = new UserDAO();
         List<Map<String, Object>> auctionList = new ArrayList<>(auctions.size());
         for (Auction auction : auctions) {
-            auctionList.add(JsonProtocolUtil.toAuctionDto(auction, false));
+            Map<String, Object> dto = JsonProtocolUtil.toAuctionDto(auction, false);
+            dto.put("sellerUsername", resolveSellerUsername(auction.getSellerId(), userDAO, sellerNameCache));
+            auctionList.add(dto);
         }
 
         return SocketResponse.ok(request, "Lấy danh sách phiên đấu giá thành công.")
@@ -237,19 +718,23 @@ public class ClientHandler implements Runnable, Closeable {
     private SocketResponse handleGetAuctionDetail(SocketRequest request) {
         String auctionId = requireAuctionId(request);
         Auction auction = auctionManager.getAuctionOrThrow(auctionId);
+        Map<String, Object> dto = JsonProtocolUtil.toAuctionDto(auction, true);
+        dto.put("sellerUsername", resolveSellerUsername(auction.getSellerId(), new UserDAO(), new HashMap<>()));
 
         return SocketResponse.ok(request, "Lấy chi tiết phiên đấu giá thành công.")
-                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, true));
+                .putData("auction", dto);
     }
 
     private SocketResponse handleWatchAuction(SocketRequest request) {
         String auctionId = requireAuctionId(request);
         Auction auction = auctionManager.getAuctionOrThrow(auctionId);
         broadcastManager.watchAuction(auction.getId(), this);
+        Map<String, Object> dto = JsonProtocolUtil.toAuctionDto(auction, true);
+        dto.put("sellerUsername", resolveSellerUsername(auction.getSellerId(), new UserDAO(), new HashMap<>()));
 
         return SocketResponse.ok(request, "Đã đăng ký nhận cập nhật Realtime cho phiên: " + auction.getId())
                 .putData("watcherCount", broadcastManager.getWatcherCount(auction.getId()))
-                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, true));
+                .putData("auction", dto);
     }
 
     private SocketResponse handleUnwatchAuction(SocketRequest request) {
@@ -306,6 +791,11 @@ public class ClientHandler implements Runnable, Closeable {
     }
 
     private SocketResponse handleCreateAuction(SocketRequest request) {
+        if (this.authenticatedUser != null && !this.authenticatedUser.canCreateAuction()) {
+            throw new IllegalArgumentException(
+                    "Tài khoản Người đấu giá (BIDDER) không được phép đăng bán sản phẩm. "
+                            + "Vui lòng chuyển sang vai trò Người bán (SELLER) trong mục Tài khoản.");
+        }
         String sellerId = (this.authenticatedUser != null)
                 ? this.authenticatedUser.getId()
                 : request.getUserId();
@@ -313,7 +803,7 @@ public class ClientHandler implements Runnable, Closeable {
             sellerId = request.getPayloadString("sellerId");
         }
         if (sellerId == null || sellerId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Vui lòng đăng nhập trước khi đăng bán sản phẩm!");
+            throw new IllegalArgumentException("Vui lòng đăng nhập tài khoản Người bán trước khi đăng bán sản phẩm!");
         }
 
         String categoryStr = request.getPayloadString("category");
@@ -363,8 +853,12 @@ public class ClientHandler implements Runnable, Closeable {
         auctionManager.registerAuction(auction);
         AuctionPersistenceService.getInstance().persistCreatedAuction(auction);
 
+        String sellerUsername = resolveSellerUsername(auction.getSellerId(), new UserDAO(), new HashMap<>());
+        Map<String, Object> auctionDto = JsonProtocolUtil.toAuctionDto(auction, false);
+        auctionDto.put("sellerUsername", sellerUsername);
+
         SocketResponse response = SocketResponse.ok(request, "Tạo phiên đấu giá mới thành công!")
-                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
+                .putData("auction", auctionDto);
 
         // Thông báo cho toàn bộ Client biết có phiên đấu giá mới được mở
         SocketResponse notifyNewAuction = SocketResponse.broadcast(
@@ -372,10 +866,46 @@ public class ClientHandler implements Runnable, Closeable {
                         auction.getId(),
                         "Phiên đấu giá mới vừa được mở: " + item.getTitle())
                 .putData("eventType", "AUCTION_CREATED")
-                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
+                .putData("auction", auctionDto);
         broadcastManager.broadcastToAll(notifyNewAuction.toJson());
 
+        // Gửi thông báo tức thời (Realtime + lưu CSDL) đến toàn bộ người đang theo dõi Seller này
+        notifyFollowersOfNewListing(auction, sellerUsername);
+
         return response;
+    }
+
+    private void notifyFollowersOfNewListing(Auction auction, String sellerUsername) {
+        try {
+            FollowDAO followDAO = new FollowDAO();
+            List<String> followerIds = followDAO.findFollowerIds(auction.getSellerId());
+            if (followerIds.isEmpty()) {
+                return;
+            }
+            NotificationDAO notificationDAO = new NotificationDAO();
+            String notifTitle = "Sản phẩm mới từ " + sellerUsername;
+            String notifMessage = String.format(
+                    "%s vừa đăng bán \"%s\" (Giá khởi điểm: %,.0f VNĐ).",
+                    sellerUsername, auction.getItem().getTitle(), auction.getItem().getStartingPrice());
+
+            for (String followerId : followerIds) {
+                if (followerId.equals(auction.getSellerId())) {
+                    continue;
+                }
+                NotificationDAO.NotificationRecord saved = notificationDAO.create(
+                        followerId, auction.getSellerId(), auction.getId(), notifTitle, notifMessage);
+                int unreadCount = notificationDAO.countUnread(followerId);
+                SocketResponse push = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, auction.getId(), notifMessage)
+                        .putData("eventType", "SELLER_NEW_LISTING")
+                        .putData("sellerId", auction.getSellerId())
+                        .putData("sellerUsername", sellerUsername)
+                        .putData("unreadCount", unreadCount)
+                        .putData("notification", toNotificationDto(saved));
+                broadcastManager.sendToUser(followerId, push);
+            }
+        } catch (Exception e) {
+            System.err.println("[ClientHandler] Lỗi gửi thông báo người theo dõi: " + e.getMessage());
+        }
     }
 
     private SocketResponse handleCancelAuction(SocketRequest request) {
@@ -403,6 +933,11 @@ public class ClientHandler implements Runnable, Closeable {
     }
 
     private Bidder resolveBidder(SocketRequest request) {
+        if (this.authenticatedUser != null && !this.authenticatedUser.canBid()) {
+            throw new IllegalArgumentException(
+                    "Tài khoản Người bán (SELLER) không được phép tham gia đấu giá. "
+                            + "Vui lòng chuyển sang vai trò Người đấu giá (BIDDER) trong mục Tài khoản.");
+        }
         if (this.authenticatedBidder != null) {
             String requestedId = request.getUserId();
             if (requestedId != null && !requestedId.equals(this.authenticatedBidder.getId())) {
@@ -438,6 +973,117 @@ public class ClientHandler implements Runnable, Closeable {
             writer.println(jsonLine);
             return !writer.checkError();
         }
+    }
+
+    private User requireAuthenticatedUser() {
+        if (this.authenticatedUser == null) {
+            throw new IllegalArgumentException("Vui lòng đăng nhập trước khi thực hiện thao tác này.");
+        }
+        return this.authenticatedUser;
+    }
+
+    private double currentUserBalance(User user, UserDAO userDAO) {
+        if (this.authenticatedBidder != null) {
+            return this.authenticatedBidder.getBalance();
+        }
+        return userDAO.findBalance(user.getId());
+    }
+
+    private String resolveSellerUsername(String sellerId, UserDAO userDAO, Map<String, String> cache) {
+        if (sellerId == null || sellerId.isBlank()) {
+            return "Người bán";
+        }
+        return cache.computeIfAbsent(sellerId, id ->
+                userDAO.findById(id).map(User::getUsername).orElse(id));
+    }
+
+    private List<Map<String, Object>> buildSellerListedAuctions(String sellerId) {
+        Map<String, Map<String, Object>> byAuctionId = new LinkedHashMap<>();
+        // 1. Các phiên đang có trong bộ nhớ realtime
+        for (Auction auction : auctionManager.getAllAuctions()) {
+            if (sellerId.equals(auction.getSellerId())) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("auctionId", auction.getId());
+                row.put("title", auction.getItem() != null ? auction.getItem().getTitle() : auction.getId());
+                row.put("startingPrice", auction.getItem() != null ? auction.getItem().getStartingPrice() : 0.0);
+                row.put("currentPrice", auction.getCurrentHighestBid());
+                row.put("status", auction.getStatus().name());
+                row.put("endTime", auction.getEndTime().toString());
+                byAuctionId.put(auction.getId(), row);
+            }
+        }
+        // 2. Bổ sung các phiên lịch sử đã lưu trong CSDL (nếu chưa có trong bộ nhớ)
+        try {
+            AuctionDAO auctionDAO = new AuctionDAO();
+            ItemDAO itemDAO = new ItemDAO();
+            Map<String, Item> itemMap = new HashMap<>();
+            for (Item item : itemDAO.findBySellerId(sellerId)) {
+                itemMap.put(item.getId(), item);
+            }
+            for (AuctionDAO.AuctionRecord rec : auctionDAO.findBySellerId(sellerId)) {
+                byAuctionId.computeIfAbsent(rec.id(), id -> {
+                    Item item = itemMap.get(rec.itemId());
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("auctionId", rec.id());
+                    row.put("title", item != null ? item.getTitle() : rec.itemId());
+                    row.put("startingPrice", item != null ? item.getStartingPrice() : rec.currentPrice());
+                    row.put("currentPrice", rec.currentPrice());
+                    row.put("status", rec.status());
+                    row.put("endTime", rec.endTime());
+                    return row;
+                });
+            }
+        } catch (Exception ignored) {
+        }
+        return new ArrayList<>(byAuctionId.values());
+    }
+
+    private static List<Map<String, Object>> toFollowerDtoList(List<FollowDAO.FollowerSummary> followers) {
+        List<Map<String, Object>> list = new ArrayList<>(followers.size());
+        for (FollowDAO.FollowerSummary f : followers) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("userId", f.userId());
+            m.put("username", f.username());
+            m.put("displayName", f.displayName());
+            m.put("followedAt", "");
+            list.add(m);
+        }
+        return list;
+    }
+
+    private static Map<String, Object> toNotificationDto(NotificationDAO.NotificationRecord n) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", n.id());
+        m.put("sellerId", n.sellerId());
+        m.put("auctionId", n.auctionId());
+        m.put("title", n.title());
+        m.put("message", n.message());
+        m.put("read", n.read());
+        m.put("createdAt", n.createdAt());
+        return m;
+    }
+
+    private static List<Map<String, Object>> toWalletTxDtoList(List<WalletDAO.WalletTransaction> txs) {
+        List<Map<String, Object>> list = new ArrayList<>(txs.size());
+        for (WalletDAO.WalletTransaction tx : txs) {
+            list.add(toWalletTxDto(tx));
+        }
+        return list;
+    }
+
+    private static Map<String, Object> toWalletTxDto(WalletDAO.WalletTransaction tx) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("transactionId", tx.id());
+        m.put("type", tx.type());
+        m.put("amount", tx.amount());
+        m.put("balanceAfter", tx.balanceAfter());
+        m.put("note", "");
+        m.put("createdAt", tx.createdAt());
+        return m;
+    }
+
+    public String getAuthenticatedUserId() {
+        return authenticatedUser != null ? authenticatedUser.getId() : null;
     }
 
     public String getClientId() {

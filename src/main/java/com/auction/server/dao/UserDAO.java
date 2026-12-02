@@ -58,20 +58,23 @@ public class UserDAO {
                     stmt.setString(2, user.getUsername());
                     stmt.setString(3, user.getPasswordHash());
                     stmt.setString(4, user.getEmail());
-                    stmt.setString(5, user.getRoleName());
+                    stmt.setString(5, user.getDisplayName());
+                    stmt.setString(6, user.getBio());
+                    stmt.setString(7, user.getPhone());
+                    stmt.setString(8, user.getRoleName());
 
                     if (user instanceof Bidder bidder) {
-                        stmt.setDouble(6, bidder.getBalance());
-                        stmt.setDouble(7, 5.0);
+                        stmt.setDouble(9, bidder.getBalance());
+                        stmt.setDouble(10, 5.0);
                     } else if (user instanceof Seller seller) {
-                        stmt.setDouble(6, 0.0);
-                        stmt.setDouble(7, seller.getRating());
+                        stmt.setDouble(9, 0.0);
+                        stmt.setDouble(10, seller.getRating());
                     } else {
-                        stmt.setDouble(6, 0.0);
-                        stmt.setDouble(7, 5.0);
+                        stmt.setDouble(9, 0.0);
+                        stmt.setDouble(10, 5.0);
                     }
 
-                    stmt.setInt(8, 0);
+                    stmt.setInt(11, 0);
                     return stmt.executeUpdate() > 0;
                 }
             } catch (SQLException e) {
@@ -82,27 +85,33 @@ public class UserDAO {
 
     static String buildWriteUserSql(DBConnection.Dialect dialect, boolean replace) {
         if (!replace) {
-            return "INSERT INTO users (id, username, password_hash, email, role, balance, rating, is_locked) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            return "INSERT INTO users (id, username, password_hash, email, display_name, bio, phone, role, balance, rating, is_locked) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         }
         if (dialect == DBConnection.Dialect.MYSQL) {
-            return "INSERT INTO users (id, username, password_hash, email, role, balance, rating, is_locked) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            return "INSERT INTO users (id, username, password_hash, email, display_name, bio, phone, role, balance, rating, is_locked) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     + "ON DUPLICATE KEY UPDATE "
                     + "username = VALUES(username), "
                     + "password_hash = VALUES(password_hash), "
                     + "email = VALUES(email), "
+                    + "display_name = VALUES(display_name), "
+                    + "bio = VALUES(bio), "
+                    + "phone = VALUES(phone), "
                     + "role = VALUES(role), "
                     + "balance = VALUES(balance), "
                     + "rating = VALUES(rating)";
         }
         // SQLite & PostgreSQL đều hỗ trợ chuẩn ON CONFLICT(id) DO UPDATE (không kích hoạt ON DELETE CASCADE)
-        return "INSERT INTO users (id, username, password_hash, email, role, balance, rating, is_locked) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+        return "INSERT INTO users (id, username, password_hash, email, display_name, bio, phone, role, balance, rating, is_locked) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT(id) DO UPDATE SET "
                 + "username = excluded.username, "
                 + "password_hash = excluded.password_hash, "
                 + "email = excluded.email, "
+                + "display_name = excluded.display_name, "
+                + "bio = excluded.bio, "
+                + "phone = excluded.phone, "
                 + "role = excluded.role, "
                 + "balance = excluded.balance, "
                 + "rating = excluded.rating";
@@ -163,6 +172,54 @@ public class UserDAO {
     }
 
     /**
+     * Tìm người dùng theo địa chỉ email (không phân biệt hoa thường, phục vụ Quên mật khẩu).
+     */
+    public Optional<User> findByEmail(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String sql = "SELECT * FROM users WHERE LOWER(email) = LOWER(?) ORDER BY created_at DESC LIMIT 1";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, email.trim());
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            return Optional.of(mapResultSetToUser(rs));
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi tìm kiếm người dùng theo email: " + e.getMessage(), e);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Cập nhật mật khẩu mới (đã hash PBKDF2) cho tài khoản sau khi xác minh OTP quên mật khẩu.
+     */
+    public boolean updatePasswordHash(String userId, String newPasswordHash) {
+        if (userId == null || userId.isBlank() || newPasswordHash == null || newPasswordHash.isBlank()) {
+            return false;
+        }
+        String sql = "UPDATE users SET password_hash = ? WHERE id = ?";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, newPasswordHash);
+                    stmt.setString(2, userId.trim());
+                    return stmt.executeUpdate() > 0;
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi cập nhật mật khẩu mới: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    /**
      * Lấy toàn bộ danh sách người dùng trong hệ thống (phục vụ Admin Dashboard).
      */
     public List<User> findAll() {
@@ -206,7 +263,7 @@ public class UserDAO {
     }
 
     /**
-     * Cập nhật số dư cho Bidder.
+     * Cập nhật số dư cho người dùng (áp dụng chung cho ví BIDDER và SELLER).
      */
     public boolean updateBalance(String userId, double newBalance) {
         String sql = "UPDATE users SET balance = ? WHERE id = ?";
@@ -219,7 +276,84 @@ public class UserDAO {
                     return stmt.executeUpdate() > 0;
                 }
             } catch (SQLException e) {
-                throw new RuntimeException("Lỗi cập nhật số dư Bidder: " + e.getMessage(), e);
+                throw new RuntimeException("Lỗi cập nhật số dư người dùng: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    /**
+     * Đọc số dư ví hiện tại của người dùng từ CSDL (bảo toàn qua mọi lần đổi vai trò).
+     */
+    public double findBalance(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return 0.0;
+        }
+        String sql = "SELECT balance FROM users WHERE id = ?";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, userId.trim());
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            return Math.max(0.0, rs.getDouble("balance"));
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi truy vấn số dư ví: " + e.getMessage(), e);
+            }
+        }
+        return 0.0;
+    }
+
+    /**
+     * Cập nhật thông tin hồ sơ cá nhân của người dùng.
+     */
+    public boolean updateProfile(String userId, String displayName, String bio, String phone, String email) {
+        if (userId == null || userId.isBlank()) {
+            return false;
+        }
+        String sql = "UPDATE users SET display_name = ?, bio = ?, phone = ?, email = ? WHERE id = ?";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, displayName != null ? displayName.trim() : "");
+                    stmt.setString(2, bio != null ? bio.trim() : "");
+                    stmt.setString(3, phone != null ? phone.trim() : "");
+                    stmt.setString(4, email != null ? email.trim() : "");
+                    stmt.setString(5, userId.trim());
+                    return stmt.executeUpdate() > 0;
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi cập nhật hồ sơ cá nhân: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    /**
+     * Chuyển đổi vai trò người dùng giữa BIDDER và SELLER (không cho phép tự nâng lên ADMIN).
+     */
+    public boolean updateRole(String userId, String newRole) {
+        if (userId == null || userId.isBlank() || newRole == null) {
+            return false;
+        }
+        String normalized = newRole.trim().toUpperCase();
+        if (!"BIDDER".equals(normalized) && !"SELLER".equals(normalized)) {
+            throw new IllegalArgumentException("Chỉ cho phép chuyển đổi giữa vai trò BIDDER và SELLER.");
+        }
+        String sql = "UPDATE users SET role = ? WHERE id = ?";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, normalized);
+                    stmt.setString(2, userId.trim());
+                    return stmt.executeUpdate() > 0;
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi chuyển đổi vai trò người dùng: " + e.getMessage(), e);
             }
         }
     }
@@ -315,14 +449,28 @@ public class UserDAO {
         double balance = rs.getDouble("balance");
         double rating = rs.getDouble("rating");
 
+        User mapped;
         if ("ADMIN".equalsIgnoreCase(role)) {
-            return new Admin(id, username, passwordHash, email);
+            mapped = new Admin(id, username, passwordHash, email);
         } else if ("SELLER".equalsIgnoreCase(role)) {
             Seller seller = new Seller(id, username, passwordHash, email);
             seller.setRating(rating);
-            return seller;
+            mapped = seller;
         } else {
-            return new Bidder(id, username, passwordHash, email, balance);
+            mapped = new Bidder(id, username, passwordHash, email, balance);
+        }
+        mapped.setDisplayName(readOptionalString(rs, "display_name", username));
+        mapped.setBio(readOptionalString(rs, "bio", ""));
+        mapped.setPhone(readOptionalString(rs, "phone", ""));
+        return mapped;
+    }
+
+    private static String readOptionalString(ResultSet rs, String column, String fallback) {
+        try {
+            String value = rs.getString(column);
+            return value == null ? fallback : value;
+        } catch (SQLException ignored) {
+            return fallback;
         }
     }
 }

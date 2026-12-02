@@ -6,24 +6,42 @@ package com.auction.server.network.protocol;
  */
 public enum ActionType {
     // 1. Nhóm bản tin xác thực & phiên làm việc
+    REQUEST_REGISTER_OTP,
+    VERIFY_REGISTER_OTP,
+    REQUEST_PASSWORD_RESET_OTP,
+    VERIFY_PASSWORD_RESET_OTP,
+    RESET_PASSWORD,
     LOGIN,
     REGISTER,
     LOGOUT,
     PING,
 
-    // 2. Nhóm bản tin truy vấn & theo dõi phiên đấu giá (Observer)
+    // 2. Nhóm bản tin hồ sơ cá nhân, vai trò, theo dõi Seller, thông báo & ví tiền
+    GET_PROFILE,
+    UPDATE_PROFILE,
+    SWITCH_ROLE,
+    GET_SELLER_PROFILE,
+    FOLLOW_SELLER,
+    UNFOLLOW_SELLER,
+    GET_NOTIFICATIONS,
+    MARK_NOTIFICATIONS_READ,
+    GET_WALLET,
+    DEPOSIT,
+    WITHDRAW,
+
+    // 3. Nhóm bản tin truy vấn & theo dõi phiên đấu giá (Observer)
     GET_AUCTIONS,
     GET_AUCTION_DETAIL,
     WATCH_AUCTION,
     UNWATCH_AUCTION,
 
-    // 3. Nhóm bản tin nghiệp vụ đấu giá (Bidder & Seller)
+    // 4. Nhóm bản tin nghiệp vụ đấu giá (Bidder & Seller)
     PLACE_BID,
     AUTO_BID,
     CREATE_AUCTION,
     CANCEL_AUCTION,
 
-    // 4. Nhóm bản tin Realtime Broadcast từ Server đẩy về Client (không dùng polling)
+    // 5. Nhóm bản tin Realtime Broadcast từ Server đẩy về Client (không dùng polling)
     NOTIFY_UPDATE,
     BID_UPDATE,
     STATUS_UPDATE,

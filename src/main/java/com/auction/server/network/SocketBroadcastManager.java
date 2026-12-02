@@ -184,5 +184,23 @@ public class SocketBroadcastManager implements AuctionObserver {
             }
         }
     }
+
+    /**
+     * Đẩy bản tin Realtime trực tiếp đến tất cả phiên kết nối đang đăng nhập của một người dùng cụ thể
+     * (ví dụ: thông báo tức thời cho người theo dõi khi Seller đăng sản phẩm mới).
+     */
+    public void sendToUser(String userId, SocketResponse response) {
+        if (userId == null || userId.isBlank() || response == null) {
+            return;
+        }
+        String jsonLine = response.toJson();
+        for (ClientHandler client : this.connectedClients) {
+            if (userId.equals(client.getAuthenticatedUserId())) {
+                if (!client.sendJsonLine(jsonLine)) {
+                    unregisterClient(client);
+                }
+            }
+        }
+    }
 }
 

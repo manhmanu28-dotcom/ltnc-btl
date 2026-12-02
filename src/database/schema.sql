@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS users (
     balance REAL DEFAULT 0.0,
     rating REAL DEFAULT 5.0,
     is_locked INTEGER DEFAULT 0,
+    display_name TEXT,
+    bio TEXT,
+    phone TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -67,8 +70,45 @@ CREATE TABLE IF NOT EXISTS bid_transactions (
     FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- 5. Bảng theo dõi Seller (seller_followers)
+CREATE TABLE IF NOT EXISTS seller_followers (
+    follower_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (follower_id, seller_id),
+    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 6. Bảng thông báo cho người dùng (notifications)
+CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    seller_id TEXT,
+    auction_id TEXT,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    is_read INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 7. Bảng lịch sử nạp / rút tiền (wallet_transactions)
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    type TEXT CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,
+    amount REAL NOT NULL CHECK(amount > 0),
+    balance_after REAL NOT NULL CHECK(balance_after >= 0),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- Chỉ mục tối ưu tốc độ truy vấn
 CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);
 CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);
 CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);
 CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);
+CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_wallet_user ON wallet_transactions(user_id);
