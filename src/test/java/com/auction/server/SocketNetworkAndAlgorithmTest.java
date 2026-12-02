@@ -5,6 +5,7 @@ import com.auction.server.model.entity.Seller;
 import com.auction.server.model.item.Item;
 import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.AuctionServer;
+import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.ClientHandler;
 import com.auction.server.network.SocketBroadcastManager;
 import com.auction.server.network.protocol.ActionType;
@@ -25,6 +26,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -247,6 +249,82 @@ class SocketNetworkAndAlgorithmTest {
         }
     }
 
+    @Test
+    @DisplayName("4. Kiểm tra ClientHandler giữ nguyên requestId khi nhận Action không được hỗ trợ")
+    void testUnknownActionPreservesRequestId() {
+        ClientHandler handler = new ClientHandler(
+                null,
+                AuctionManager.getInstance(),
+                new SocketBroadcastManager(),
+                new ConcurrentHashMap<>());
+
+        String rawJson = "{\"requestId\":\"REQ-UNKNOWN-01\",\"action\":\"FUTURE_UNSUPPORTED_ACTION\",\"userId\":\"U1\"}";
+        SocketResponse response = handler.processJsonMessage(rawJson);
+
+        assertFalse(response.isSuccess());
+        assertEquals("REQ-UNKNOWN-01", response.getRequestId(),
+                "Phản hồi lỗi khi action không được hỗ trợ vẫn phải giữ nguyên requestId!");
+        assertEquals(ActionType.ERROR, response.getAction());
+        assertTrue(response.getMessage().contains("FUTURE_UNSUPPORTED_ACTION"));
+    }
+
+    @Test
+    @DisplayName("5. Kiểm tra AuctionSocketClient xử lý ERROR thiếu requestId từ Server cũ và Timeout sạch không hiện null")
+    void testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout() throws Exception {
+        try (ServerSocket mockServer = new ServerSocket(0)) {
+            int port = mockServer.getLocalPort();
+            Thread serverThread = new Thread(() -> {
+                try (Socket clientSocket = mockServer.accept();
+                     BufferedReader in = new BufferedReader(
+                             new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8));
+                     PrintWriter out = new PrintWriter(
+                             new OutputStreamWriter(clientSocket.getOutputStream(), StandardCharsets.UTF_8), true)) {
+
+                    // Request 1: giả lập Server cũ trả về ERROR với requestId = null cho GET_WALLET
+                    String firstReq = in.readLine();
+                    if (firstReq != null) {
+                        out.println("{\"requestId\":null,\"action\":\"ERROR\",\"success\":false,"
+                                + "\"message\":\"Hành động không hợp lệ hoặc không được hỗ trợ: GET_WALLET\","
+                                + "\"auctionId\":null,\"timestamp\":\"2026-12-03T01:00:00\",\"data\":{}}");
+                    }
+
+                    // Request 2: cố tình không trả lời để kiểm tra thông báo timeout không chứa 'null'
+                    String secondReq = in.readLine();
+                    if (secondReq != null) {
+                        Thread.sleep(2000);
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+            serverThread.setDaemon(true);
+            serverThread.start();
+
+            try (AuctionSocketClient client = new AuctionSocketClient("127.0.0.1", port)) {
+                client.connect();
+
+                long start = System.currentTimeMillis();
+                SocketRequest walletReq = SocketRequest.of(ActionType.GET_WALLET, "USER-1", null);
+                SocketResponse legacyErrorResp = client.sendRequest(walletReq, 5_000L);
+                long elapsed = System.currentTimeMillis() - start;
+
+                assertFalse(legacyErrorResp.isSuccess());
+                assertEquals(walletReq.getRequestId(), legacyErrorResp.getRequestId());
+                assertTrue(elapsed < 2_500L, "Client phải nhận lỗi từ Server cũ ngay lập tức thay vì chờ timeout!");
+                assertTrue(legacyErrorResp.getMessage().contains("GET_WALLET"));
+                assertFalse(legacyErrorResp.getMessage().contains("null"));
+
+                SocketRequest switchReq = SocketRequest.of(ActionType.SWITCH_ROLE, "USER-1", null);
+                SocketResponse timeoutResp = client.sendRequest(switchReq, 600L);
+
+                assertFalse(timeoutResp.isSuccess());
+                assertNotNull(timeoutResp.getMessage());
+                assertTrue(timeoutResp.getMessage().contains("Quá thời gian chờ phản hồi từ Server"));
+                assertFalse(timeoutResp.getMessage().contains("null"),
+                        "Thông báo timeout không được chứa chuỗi ': null'!");
+            }
+        }
+    }
+
     /**
      * Cho phép chạy trực tiếp bộ kiểm thử Hạ tầng mạng Socket & Giao thức JSON từ IDE/CLI.
      */
@@ -255,7 +333,9 @@ class SocketNetworkAndAlgorithmTest {
         String[] testNames = {
                 "1. testJsonProtocolSerializationAndDeserialization",
                 "2. testClientHandlerJsonDispatchAndErrorHandling",
-                "3. testEndToEndSocketServerAndRealtimeBroadcast"
+                "3. testEndToEndSocketServerAndRealtimeBroadcast",
+                "4. testUnknownActionPreservesRequestId",
+                "5. testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout"
         };
         Runnable[] tests = {
                 suite::testJsonProtocolSerializationAndDeserialization,
@@ -263,6 +343,14 @@ class SocketNetworkAndAlgorithmTest {
                 () -> {
                     try {
                         suite.testEndToEndSocketServerAndRealtimeBroadcast();
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                },
+                suite::testUnknownActionPreservesRequestId,
+                () -> {
+                    try {
+                        suite.testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout();
                     } catch (Exception e) {
                         throw new RuntimeException(e);
                     }

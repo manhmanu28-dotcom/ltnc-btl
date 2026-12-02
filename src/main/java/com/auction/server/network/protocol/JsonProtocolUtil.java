@@ -174,6 +174,31 @@ public final class JsonProtocolUtil {
     }
 
     /**
+     * Trích xuất an toàn trường {@code requestId} từ chuỗi JSON thô kể cả khi trường {@code action}
+     * không được Server hỗ trợ hoặc bản tin có lỗi, giúp Server vẫn gắn đúng {@code requestId}
+     * vào phản hồi lỗi để Client nhận được thông báo ngay thay vì chờ timeout.
+     */
+    @SuppressWarnings("unchecked")
+    public static String extractRequestId(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            Object parsed = new SimpleJsonParser(json).parse();
+            if (parsed instanceof Map) {
+                Object reqId = ((Map<String, Object>) parsed).get("requestId");
+                if (reqId != null) {
+                    String text = String.valueOf(reqId).trim();
+                    return text.isEmpty() ? null : text;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Chuỗi JSON lỗi cú pháp hoàn toàn -> không thể trích xuất requestId
+        }
+        return null;
+    }
+
+    /**
      * Khôi phục đối tượng SocketResponse từ chuỗi JSON.
      */
     @SuppressWarnings("unchecked")

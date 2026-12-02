@@ -127,10 +127,21 @@ public class ClientHandler implements Runnable, Closeable {
             request = SocketRequest.fromJson(rawJson);
             return dispatchRequest(request);
         } catch (AuctionException | IllegalArgumentException e) {
-            return SocketResponse.error(request, e.getMessage());
+            return buildErrorResponse(request, rawJson, e.getMessage());
         } catch (Exception e) {
-            return SocketResponse.error(request, "Lỗi xử lý yêu cầu trên Server: " + e.getMessage());
+            return buildErrorResponse(request, rawJson, "Lỗi xử lý yêu cầu trên Server: " + e.getMessage());
         }
+    }
+
+    private SocketResponse buildErrorResponse(SocketRequest request, String rawJson, String message) {
+        SocketResponse response = SocketResponse.error(request, message);
+        if (response.getRequestId() == null) {
+            String extractedRequestId = JsonProtocolUtil.extractRequestId(rawJson);
+            if (extractedRequestId != null) {
+                response.setRequestId(extractedRequestId);
+            }
+        }
+        return response;
     }
 
     /**
