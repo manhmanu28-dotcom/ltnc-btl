@@ -18,4 +18,8 @@ public record AuthenticatedSession(
     public boolean isSellerAccount() {
         return "SELLER".equalsIgnoreCase(role);
     }
+
+    public AuthenticatedSession withRole(String newRole) {
+        return new AuthenticatedSession(userId, username, newRole, host, port, client);
+    }
 }

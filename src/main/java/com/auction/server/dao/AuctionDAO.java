@@ -195,6 +195,34 @@ public class AuctionDAO {
         return result;
     }
 
+    /** Lấy danh sách tất cả phiên đấu giá do một Seller đã đăng bán. */
+    public List<AuctionRecord> findBySellerId(String sellerId) {
+        List<AuctionRecord> result = new ArrayList<>();
+        if (sellerId == null || sellerId.isBlank()) {
+            return result;
+        }
+        String sql = "SELECT id, item_id, seller_id, min_increment, current_price, "
+                + "current_winner_id, current_winner_username, status, start_time, end_time "
+                + "FROM auctions WHERE seller_id = ? ORDER BY created_at DESC";
+        DBConnection db = DBConnection.getInstance();
+        synchronized (db) {
+            try {
+                Connection conn = db.getConnection();
+                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                    pstmt.setString(1, sellerId.trim());
+                    try (ResultSet rs = pstmt.executeQuery()) {
+                        while (rs.next()) {
+                            result.add(mapRow(rs));
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                System.err.println("[AuctionDAO] Lỗi khi tìm phiên theo seller_id: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
     /** Xóa phiên đấu giá theo ID. */
     public boolean deleteById(String auctionId) {
         String sql = "DELETE FROM auctions WHERE id = ?";

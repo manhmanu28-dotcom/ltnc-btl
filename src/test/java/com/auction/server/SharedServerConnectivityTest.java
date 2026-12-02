@@ -6,6 +6,7 @@ import com.auction.client.service.ConnectionPreferences;
 import com.auction.server.dao.UserDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.model.entity.Bidder;
+import com.auction.server.model.entity.Seller;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.GlobalServerRegistry;
@@ -56,7 +57,7 @@ class SharedServerConnectivityTest {
         DBConnection.getInstance("jdbc:sqlite:" + tempDir.resolve("shared-server-test.db"));
         UserDAO users = new UserDAO();
         String passwordHash = PasswordUtil.hashPassword("shared-pass-123");
-        users.create(new Bidder("USER-A", "alice_host", passwordHash, "alice@example.com", 500_000_000));
+        users.create(new Seller("USER-A", "alice_host", passwordHash, "alice@example.com"));
         users.create(new Bidder("USER-B", "bob_guest", passwordHash, "bob@example.com", 500_000_000));
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();

@@ -457,6 +457,43 @@ public class DBConnection {
             case SQLITE -> loadSqliteSchemaScript();
         };
         executeScript(schemaScript);
+        ensureMigratedColumns();
+    }
+
+    /**
+     * Nâng cấp an toàn các CSDL cũ (đã tạo trước đó) để bổ sung cột hồ sơ mới mà không mất dữ liệu.
+     */
+    private void ensureMigratedColumns() {
+        String[] alterStatements = switch (config.dialect()) {
+            case POSTGRESQL -> new String[]{
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(120)",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32) DEFAULT ''"
+            };
+            case MYSQL -> new String[]{
+                    "ALTER TABLE users ADD COLUMN display_name VARCHAR(120)",
+                    "ALTER TABLE users ADD COLUMN bio TEXT",
+                    "ALTER TABLE users ADD COLUMN phone VARCHAR(32)"
+            };
+            case SQLITE -> new String[]{
+                    "ALTER TABLE users ADD COLUMN display_name TEXT",
+                    "ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''"
+            };
+        };
+        try {
+            Connection conn = getConnection();
+            try (Statement stmt = conn.createStatement()) {
+                for (String sql : alterStatements) {
+                    try {
+                        stmt.execute(sql);
+                    } catch (SQLException ignored) {
+                        // Cột đã tồn tại trên CSDL hiện hành
+                    }
+                }
+            }
+        } catch (SQLException ignored) {
+        }
     }
 
     /**
@@ -559,6 +596,9 @@ public class DBConnection {
                 + "    username TEXT UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email TEXT,\n"
+                + "    display_name TEXT,\n"
+                + "    bio TEXT DEFAULT '',\n"
+                + "    phone TEXT DEFAULT '',\n"
                 + "    role TEXT CHECK(role IN ('BIDDER', 'SELLER', 'ADMIN')) NOT NULL,\n"
                 + "    balance REAL DEFAULT 0.0,\n"
                 + "    rating REAL DEFAULT 5.0,\n"
@@ -604,10 +644,43 @@ public class DBConnection {
                 + "    FOREIGN KEY (auction_id) REFERENCES auctions(id) ON DELETE CASCADE,\n"
                 + "    FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id TEXT NOT NULL,\n"
+                + "    follower_id TEXT NOT NULL,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id),\n"
+                + "    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    user_id TEXT NOT NULL,\n"
+                + "    seller_id TEXT,\n"
+                + "    auction_id TEXT,\n"
+                + "    title TEXT NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INTEGER DEFAULT 0,\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    user_id TEXT NOT NULL,\n"
+                + "    type TEXT CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,\n"
+                + "    amount REAL NOT NULL,\n"
+                + "    balance_after REAL NOT NULL,\n"
+                + "    note TEXT DEFAULT '',\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_follower ON seller_followers(follower_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n";
     }
 
     private static String postgresqlSchemaScript() {
@@ -616,6 +689,9 @@ public class DBConnection {
                 + "    username VARCHAR(100) UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email VARCHAR(255),\n"
+                + "    display_name VARCHAR(120),\n"
+                + "    bio TEXT DEFAULT '',\n"
+                + "    phone VARCHAR(32) DEFAULT '',\n"
                 + "    role VARCHAR(20) CHECK(role IN ('BIDDER', 'SELLER', 'ADMIN')) NOT NULL,\n"
                 + "    balance DOUBLE PRECISION DEFAULT 0.0,\n"
                 + "    rating DOUBLE PRECISION DEFAULT 5.0,\n"
@@ -655,10 +731,39 @@ public class DBConnection {
                 + "    bid_amount DOUBLE PRECISION NOT NULL,\n"
                 + "    bid_time VARCHAR(64) NOT NULL\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    follower_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id)\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    auction_id VARCHAR(64),\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INTEGER DEFAULT 0,\n"
+                + "    created_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    type VARCHAR(16) CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,\n"
+                + "    amount DOUBLE PRECISION NOT NULL,\n"
+                + "    balance_after DOUBLE PRECISION NOT NULL,\n"
+                + "    note TEXT DEFAULT '',\n"
+                + "    created_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_follower ON seller_followers(follower_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n";
     }
 
     private static String mysqlSchemaScript() {
@@ -667,6 +772,9 @@ public class DBConnection {
                 + "    username VARCHAR(100) UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email VARCHAR(255),\n"
+                + "    display_name VARCHAR(120),\n"
+                + "    bio TEXT,\n"
+                + "    phone VARCHAR(32),\n"
                 + "    role VARCHAR(20) NOT NULL,\n"
                 + "    balance DOUBLE DEFAULT 0.0,\n"
                 + "    rating DOUBLE DEFAULT 5.0,\n"
@@ -715,6 +823,39 @@ public class DBConnection {
                 + "    INDEX idx_bids_bidder (bidder_id),\n"
                 + "    CONSTRAINT fk_bids_auction FOREIGN KEY (auction_id) REFERENCES auctions(id) ON DELETE CASCADE,\n"
                 + "    CONSTRAINT fk_bids_bidder FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id VARCHAR(64) NOT NULL,\n"
+                + "    follower_id VARCHAR(64) NOT NULL,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id),\n"
+                + "    INDEX idx_followers_seller (seller_id),\n"
+                + "    INDEX idx_followers_follower (follower_id),\n"
+                + "    CONSTRAINT fk_followers_seller FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    CONSTRAINT fk_followers_follower FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    auction_id VARCHAR(64),\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INT DEFAULT 0,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_notifications_user (user_id),\n"
+                + "    CONSTRAINT fk_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL,\n"
+                + "    type VARCHAR(16) NOT NULL,\n"
+                + "    amount DOUBLE NOT NULL,\n"
+                + "    balance_after DOUBLE NOT NULL,\n"
+                + "    note TEXT,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_wallet_tx_user (user_id),\n"
+                + "    CONSTRAINT fk_wallet_tx_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n";
     }
 

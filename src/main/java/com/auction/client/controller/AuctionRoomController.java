@@ -2,9 +2,11 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuthenticatedSession;
 import com.auction.client.model.AuctionRoomSnapshot;
+import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AuctionRoomService;
 import com.auction.client.service.SkinCatalog;
 import com.auction.client.ui.AuctionTheme;
+import com.auction.client.ui.SellerProfileDialog;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.animation.FadeTransition;
@@ -46,6 +48,7 @@ public final class AuctionRoomController implements AutoCloseable {
     private final Label bidCount = label("0 lượt trả giá", "muted");
     private final TextField amount = new TextField();
     private final Button submit = new Button("Đặt giá ngay");
+    private final Button sellerProfileButton = new Button("Xem trang người bán & Theo dõi →");
     private final HBox increments = new HBox(8);
     private final VBox bidControls = new VBox(12);
     private final VBox history = new VBox(8);
@@ -61,6 +64,11 @@ public final class AuctionRoomController implements AutoCloseable {
     private String imageTitle;
 
     public AuctionRoomController(AuthenticatedSession session, String auctionId, Runnable onExit) {
+        this(session, auctionId, onExit, null);
+    }
+
+    public AuctionRoomController(AuthenticatedSession session, String auctionId,
+                                 Runnable onExit, java.util.function.Consumer<String> onOpenAuction) {
         this.session = session;
         service = new AuctionRoomService(session.client(), auctionId,
                 value -> Platform.runLater(() -> { if (!closed) apply(value); }),
@@ -71,7 +79,7 @@ public final class AuctionRoomController implements AutoCloseable {
                     feedback.setText(error.getMessage());
                     updateControls();
                 }));
-        Button back = new Button("← Rời phòng");
+        Button back = new Button("← Quay lại sàn đấu giá");
         back.getStyleClass().add("ghost-button");
         back.setOnAction(event -> onExit.run());
         Button refresh = new Button("Đồng bộ lại");
@@ -79,41 +87,35 @@ public final class AuctionRoomController implements AutoCloseable {
         refresh.setOnAction(event -> service.refresh());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox dragArea = new HBox(AuctionTheme.brand(), spacer);
-        dragArea.setAlignment(Pos.CENTER_LEFT);
-        dragArea.setMaxHeight(Double.MAX_VALUE);
-        HBox.setHgrow(dragArea, Priority.ALWAYS);
-        double[] dragOffset = new double[2];
-        dragArea.setOnMousePressed(event -> {
-            if (!event.isPrimaryButtonDown()) return;
-            var window = view.getScene().getWindow();
-            dragOffset[0] = event.getScreenX() - window.getX();
-            dragOffset[1] = event.getScreenY() - window.getY();
-        });
-        dragArea.setOnMouseDragged(event -> {
-            if (!event.isPrimaryButtonDown()) return;
-            var window = view.getScene().getWindow();
-            window.setX(event.getScreenX() - dragOffset[0]);
-            window.setY(event.getScreenY() - dragOffset[1]);
-        });
-        HBox nav = new HBox(12, dragArea,
-                AuctionTheme.themeToggle(), refresh, back);
+        HBox nav = new HBox(12, back, label("PHIÊN / " + auctionId, "eyebrow"), spacer, refresh);
         nav.setAlignment(Pos.CENTER_LEFT);
         nav.getStyleClass().addAll("navbar", "live-room-header");
 
         title.setWrapText(true);
         description.setWrapText(true);
         artwork.getStyleClass().add("demo-artwork");
-        artwork.setMinHeight(200);
-        artwork.setPrefHeight(260);
-        VBox details = new VBox(12, label("Thông tin sản phẩm", "ticket-title"), description);
+        artwork.setMinHeight(180);
+        artwork.setPrefHeight(230);
+        sellerProfileButton.getStyleClass().add("seller-link-button");
+        sellerProfileButton.setVisible(false);
+        sellerProfileButton.setManaged(false);
+        sellerProfileButton.setOnAction(event -> {
+            if (snapshot != null && !snapshot.sellerId().isBlank() && view.getScene() != null) {
+                SellerProfileDialog.show(
+                        view.getScene().getWindow(),
+                        new AccountClientService(session.client()),
+                        snapshot.sellerId(),
+                        onOpenAuction);
+            }
+        });
+        VBox details = new VBox(12, label("Thông tin sản phẩm", "ticket-title"), description, sellerProfileButton);
         details.getStyleClass().add("demo-card");
         VBox left = new VBox(14, status, title, artwork, buildChart(), details);
         left.setMinWidth(0);
         VBox right = buildBidding();
         right.setMinWidth(0);
         GridPane columns = new GridPane();
-        columns.setHgap(24);
+        columns.setHgap(20);
         ColumnConstraints main = new ColumnConstraints();
         main.setPercentWidth(58);
         ColumnConstraints side = new ColumnConstraints();
@@ -123,19 +125,22 @@ public final class AuctionRoomController implements AutoCloseable {
         columns.add(right, 1, 0);
         // Stack panels on compact windows so the input and chart remain usable.
         view.widthProperty().addListener((observable, before, width) -> {
-            boolean compact = width.doubleValue() < 900;
+            boolean compact = width.doubleValue() < 860;
             main.setPercentWidth(compact ? 100 : 58);
             side.setPercentWidth(compact ? 0 : 42);
             GridPane.setColumnIndex(right, compact ? 0 : 1);
             GridPane.setRowIndex(right, compact ? 1 : 0);
-            columns.setVgap(compact ? 20 : 0);
+            columns.setVgap(compact ? 18 : 0);
         });
         connection.setWrapText(true);
-        VBox content = new VBox(14, label("PHIÊN / " + auctionId + " · " + session.username(), "eyebrow"),
-                connection, columns);
+        VBox content = new VBox(14, connection, columns);
+        content.setMaxWidth(1240);
         content.getStyleClass().addAll("demo-content", "live-room-content");
-        ScrollPane scroll = new ScrollPane(content);
+        StackPane centeredWrapper = new StackPane(content);
+        StackPane.setAlignment(content, Pos.TOP_CENTER);
+        ScrollPane scroll = new ScrollPane(centeredWrapper);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.getStyleClass().add("auth-scroll");
         view.setTop(nav);
         view.setCenter(scroll);
@@ -213,6 +218,9 @@ public final class AuctionRoomController implements AutoCloseable {
         ready = true;
         title.setText(value.title());
         description.setText(value.description());
+        boolean hasSeller = value.sellerId() != null && !value.sellerId().isBlank();
+        sellerProfileButton.setVisible(hasSeller);
+        sellerProfileButton.setManaged(hasSeller);
         price.setText(money.format(value.highest()));
         leader.setText(value.winner().isBlank() ? "Chưa có người trả giá"
                 : "Đang dẫn đầu: " + value.winner() + (session.username().equals(value.winner()) ? " (Bạn)" : ""));

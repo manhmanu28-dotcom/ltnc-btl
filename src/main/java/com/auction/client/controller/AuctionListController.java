@@ -4,8 +4,10 @@ import com.auction.client.model.AuctionSummary;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import com.auction.client.model.AuthenticatedSession;
+import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AuctionListService;
 import com.auction.client.service.SkinCatalog;
+import com.auction.client.ui.SellerProfileDialog;
 import com.auction.client.ui.SkinPicker;
 import com.auction.client.ui.SkinPromoBanner;
 import com.auction.client.ui.AuctionTheme;
@@ -93,9 +95,12 @@ public class AuctionListController implements AutoCloseable {
     private final ScrollPane products = new ScrollPane();
     private final SkinPromoBanner promoBanner = new SkinPromoBanner();
     private final Label emptyMessage = AuctionTheme.label("Chưa có phiên đấu giá. Bấm Tải danh sách để cập nhật.", "muted");
+    private final Map<String, AuctionListService.SellerMeta> sellerByAuction = new java.util.concurrent.ConcurrentHashMap<>();
     private AuthenticatedSession session;
-    private javafx.stage.Stage roomStage;
     private AuctionRoomController roomController;
+    private String activeRoomAuctionId;
+    private String activeRoomTitle;
+    private double savedMarketplaceScroll;
     private final DecimalFormat currencyFormat =
             new DecimalFormat("#,##0.## 'VNĐ'", DecimalFormatSymbols.getInstance(Locale.US));
 
@@ -110,11 +115,40 @@ public class AuctionListController implements AutoCloseable {
         portField.setText(String.valueOf(session.port()));
         hostField.setEditable(false);
         portField.setEditable(false);
-        if (session.isSellerAccount()) {
-            subtitleLabel.setText("Quản lý sản phẩm đăng bán và theo dõi diễn biến các phiên đấu giá.");
-        }
+        applyRoleState();
         registerRealtimeUpdates();
         loadAuctions();
+    }
+
+    /** Cập nhật phiên sau khi người dùng chuyển đổi vai trò BIDDER <-> SELLER ngay trong ứng dụng. */
+    public void updateSession(AuthenticatedSession updatedSession) {
+        if (updatedSession == null) {
+            return;
+        }
+        this.session = updatedSession;
+        applyRoleState();
+        renderProducts();
+        if (roomController != null && activeRoomAuctionId != null) {
+            openEmbeddedRoom(activeRoomAuctionId, activeRoomTitle != null ? activeRoomTitle : activeRoomAuctionId);
+        }
+    }
+
+    private void applyRoleState() {
+        if (session == null || previewMode) {
+            return;
+        }
+        boolean isSeller = session.isSellerAccount();
+        createAuctionButton.setVisible(isSeller);
+        createAuctionButton.setManaged(isSeller);
+        subtitleLabel.setText(isSeller
+                ? "Chế độ Người bán: đăng sản phẩm mới lên sàn và theo dõi diễn biến các phiên."
+                : "Khám phá những món đồ có câu chuyện. Chọn phiên để tham gia đặt giá hoặc theo dõi người bán.");
+    }
+
+    public void showNotificationBanner(String text) {
+        if (!closed && text != null && !text.isBlank()) {
+            connectionLabel.setText("🔔 Thông báo mới: " + text);
+        }
     }
 
     public Parent getView() {
@@ -270,10 +304,18 @@ public class AuctionListController implements AutoCloseable {
                 auctionTable.getSelectionModel().select(auction);
                 showSelectedAuction();
             });
-            VBox details = new VBox(10, badge, title,
+            VBox details = new VBox(8, badge, title,
                     AuctionTheme.label("Giá hiện tại", "muted"),
                     AuctionTheme.label(currencyFormat.format(auction.currentHighestBid()), "product-price"),
-                    AuctionTheme.label(auction.auctionId() + (previewMode ? " · Minh họa mẫu" : ""), "form-hint"), inspect);
+                    AuctionTheme.label(auction.auctionId() + (previewMode ? " · Minh họa mẫu" : ""), "form-hint"));
+            AuctionListService.SellerMeta sellerMeta = sellerByAuction.get(auction.auctionId());
+            if (session != null && !previewMode && sellerMeta != null && !sellerMeta.sellerId().isBlank()) {
+                Button sellerLink = new Button("Người bán: @" + sellerMeta.sellerUsername() + " · Xem trang");
+                sellerLink.getStyleClass().add("seller-link-button");
+                sellerLink.setOnAction(event -> openSellerProfile(sellerMeta.sellerId()));
+                details.getChildren().add(sellerLink);
+            }
+            details.getChildren().add(inspect);
             details.getStyleClass().add("product-details");
             VBox card = new VBox(artwork, details);
             card.prefWidthProperty().bind(productGrid.prefTileWidthProperty());
@@ -408,6 +450,7 @@ public class AuctionListController implements AutoCloseable {
             }
             double scrollPosition = captureMarketplaceScroll();
             AuctionSummary selection = auctionTable.getSelectionModel().getSelectedItem();
+            sellerByAuction.putAll(auctionService.getSellerMetadataSnapshot());
             auctions.setAll(loadTask.getValue());
             if (selection != null) {
                 auctions.stream().filter(a -> a.auctionId().equals(selection.auctionId())).findFirst()
@@ -467,6 +510,10 @@ public class AuctionListController implements AutoCloseable {
             AuctionSummary updated = AuctionListService.parseAuctionSummary(auctionMap);
             if (updated == null) {
                 return;
+            }
+            AuctionListService.SellerMeta meta = AuctionListService.parseSellerMeta(auctionMap);
+            if (meta != null) {
+                sellerByAuction.put(updated.auctionId(), meta);
             }
             String eventType = String.valueOf(response.getData().get("eventType"));
             String serverMessage = response.getMessage();
@@ -549,8 +596,12 @@ public class AuctionListController implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        if (roomStage != null) roomStage.close();
-        if (roomController != null) roomController.close();
+        if (roomController != null) {
+            roomController.close();
+            roomController = null;
+        }
+        activeRoomAuctionId = null;
+        activeRoomTitle = null;
         if (session != null && session.client() != null && realtimeListener != null) {
             session.client().removeRealtimeListener(realtimeListener);
         }
@@ -561,6 +612,64 @@ public class AuctionListController implements AutoCloseable {
         networkExecutor.shutdownNow();
     }
 
+    public void openSellerProfile(String sellerId) {
+        if (session == null || previewMode || sellerId == null || sellerId.isBlank() || view.getScene() == null) {
+            return;
+        }
+        SellerProfileDialog.show(
+                view.getScene().getWindow(),
+                new AccountClientService(session.client()),
+                sellerId,
+                this::openAuctionById);
+    }
+
+    public void openAuctionById(String auctionId) {
+        if (closed || session == null || previewMode || auctionId == null || auctionId.isBlank()) {
+            return;
+        }
+        String title = auctions.stream()
+                .filter(a -> auctionId.equals(a.auctionId()))
+                .map(AuctionSummary::itemTitle)
+                .findFirst()
+                .orElse(auctionId);
+        openEmbeddedRoom(auctionId, title);
+    }
+
+    /** Mở phòng đấu giá trực tiếp ngay trong cửa sổ chính (không tạo cửa sổ mới, không tràn màn hình). */
+    private void openEmbeddedRoom(String auctionId, String itemTitle) {
+        if (roomController == null) {
+            savedMarketplaceScroll = captureMarketplaceScroll();
+        } else {
+            roomController.close();
+            roomController = null;
+        }
+        activeRoomAuctionId = auctionId;
+        activeRoomTitle = itemTitle;
+        roomController = new AuctionRoomController(session, auctionId, this::closeEmbeddedRoom, this::openAuctionById);
+        view.setCenter(roomController.getView());
+        if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
+            primaryStage.setTitle("BIDION · " + itemTitle);
+        }
+        roomController.playEntrance();
+    }
+
+    private void closeEmbeddedRoom() {
+        if (roomController != null) {
+            roomController.close();
+            roomController = null;
+        }
+        activeRoomAuctionId = null;
+        activeRoomTitle = null;
+        view.setCenter(products);
+        if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
+            primaryStage.setTitle("BIDION · Sàn đấu giá");
+        }
+        restoreMarketplaceScroll(savedMarketplaceScroll);
+        if (!closed) {
+            loadAuctions();
+        }
+    }
+
     private void showSelectedAuction() {
         AuctionSummary selected = auctionTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
@@ -568,29 +677,7 @@ public class AuctionListController implements AutoCloseable {
         }
 
         if (session != null && !previewMode) {
-            if (roomStage != null) {
-                roomStage.toFront();
-                roomStage.requestFocus();
-                return;
-            }
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.initStyle(javafx.stage.StageStyle.UNDECORATED);
-            stage.initOwner(view.getScene().getWindow());
-            roomController = new AuctionRoomController(session, selected.auctionId(), stage::close);
-            roomStage = stage;
-            stage.setTitle("BIDION · " + selected.itemTitle());
-            stage.getIcons().setAll(AuctionTheme.appIcon());
-            stage.setScene(new javafx.scene.Scene(roomController.getView(), 1200, 850));
-            stage.setMinWidth(720);
-            stage.setMinHeight(520);
-            stage.setOnHidden(event -> {
-                roomController.close();
-                roomController = null;
-                roomStage = null;
-                if (!closed) loadAuctions();
-            });
-            stage.show();
-            roomController.playEntrance();
+            openEmbeddedRoom(selected.auctionId(), selected.itemTitle());
             return;
         }
 
