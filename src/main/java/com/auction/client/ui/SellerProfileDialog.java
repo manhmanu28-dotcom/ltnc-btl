@@ -7,7 +7,6 @@ import com.auction.client.service.AccountClientService.SellerProfileSnapshot;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -15,9 +14,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,29 +23,19 @@ import java.util.function.Consumer;
 import static com.auction.client.ui.AuctionTheme.label;
 
 /**
- * SellerProfileDialog: Trang cá nhân của Người bán (Seller).
- * Hiển thị thông tin Seller, số lượng và danh sách người theo dõi, toàn bộ sản phẩm đã từng đăng bán,
- * và nút Theo dõi / Hủy theo dõi để nhận thông báo ngay khi Seller đăng đơn hàng mới.
+ * SellerProfileDialog: Trang cá nhân Người bán nhúng trực tiếp trong cửa sổ chính (không bật cửa sổ mới).
  */
 public final class SellerProfileDialog {
 
     private SellerProfileDialog() {
     }
 
-    public static void show(Window owner,
-                            AccountClientService service,
-                            String sellerId,
-                            Consumer<String> onOpenAuction) {
-        Stage dialog = new Stage();
-        dialog.initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            dialog.initOwner(owner);
-        }
-        dialog.setTitle("BIDION · Trang cá nhân Người bán");
-        dialog.getIcons().setAll(AuctionTheme.appIcon());
-
+    public static EmbeddedView createEmbeddedView(AccountClientService service,
+                                                  String sellerId,
+                                                  Consumer<String> onOpenAuction,
+                                                  Runnable onBack) {
         ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "Auction-Seller-Profile");
+            Thread t = new Thread(r, "Auction-Seller-Profile-View");
             t.setDaemon(true);
             return t;
         });
@@ -80,6 +66,7 @@ public final class SellerProfileDialog {
         scrollContent.setPadding(new Insets(4, 6, 4, 2));
         ScrollPane scrollPane = new ScrollPane(scrollContent);
         scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
         Consumer<SellerProfileSnapshot> render = snap -> {
@@ -101,7 +88,7 @@ public final class SellerProfileDialog {
             listedHeader.setText("Sản phẩm đã đăng bán (" + snap.listedAuctions().size() + ")");
             listedBox.getChildren().clear();
             if (snap.listedAuctions().isEmpty()) {
-                listedBox.getChildren().add(label("Người bán này chưa đăng bán sản phẩm nào.", "muted"));
+                listedBox.getChildren().add(label("Người bán này chưa có sản phẩm nào trên sàn.", "muted"));
             } else {
                 for (ListedAuctionItem item : snap.listedAuctions()) {
                     VBox left = new VBox(2,
@@ -115,7 +102,6 @@ public final class SellerProfileDialog {
                     viewBtn.getStyleClass().add("ghost-button");
                     viewBtn.setOnAction(e -> {
                         if (onOpenAuction != null) {
-                            dialog.close();
                             onOpenAuction.accept(item.auctionId());
                         }
                     });
@@ -135,6 +121,7 @@ public final class SellerProfileDialog {
                     HBox row = new HBox(8, label("• " + f.displayName(), "field-caption"),
                             label("@" + f.username(), "muted"));
                     row.setAlignment(Pos.CENTER_LEFT);
+                    row.getStyleClass().add("capability-card");
                     followersBox.getChildren().add(row);
                 }
             }
@@ -160,7 +147,7 @@ public final class SellerProfileDialog {
                 statusLabel.getStyleClass().removeAll("message-error", "message-success");
                 statusLabel.getStyleClass().add("message-success");
                 statusLabel.setText(willFollow
-                        ? "Đã theo dõi! Bạn sẽ nhận thông báo ngay khi người bán đăng sản phẩm mới."
+                        ? "Đã theo dõi! Bạn sẽ nhận thông báo ngay khi người bán có sản phẩm mới được duyệt."
                         : "Đã hủy theo dõi người bán.");
             });
             task.setOnFailed(ev -> {
@@ -177,25 +164,15 @@ public final class SellerProfileDialog {
         HBox topRow = new HBox(12, new VBox(4, nameLabel, metaLabel), headerSpacer, followBtn);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button closeBtn = new Button("Đóng");
-        closeBtn.getStyleClass().add("ghost-button");
-        closeBtn.setOnAction(e -> dialog.close());
-        HBox footer = new HBox(closeBtn);
-        footer.setAlignment(Pos.CENTER_RIGHT);
-
-        VBox root = new VBox(12,
+        VBox card = new VBox(12,
+                EmbeddedView.backHeader("← Quay lại", onBack),
                 label("HỒ SƠ NGƯỜI BÁN", "eyebrow"),
                 topRow,
                 bioLabel,
                 statusLabel,
-                scrollPane,
-                footer);
-        root.setPadding(new Insets(22));
-        root.getStyleClass().add("auth-card");
-        AuctionTheme.apply(root);
-
-        dialog.setScene(new Scene(root, 680, 600));
-        dialog.setOnHidden(e -> executor.shutdownNow());
+                scrollPane);
+        card.setPadding(new Insets(22));
+        card.getStyleClass().add("auth-card");
 
         Task<SellerProfileSnapshot> loadTask = new Task<>() {
             @Override
@@ -210,7 +187,7 @@ public final class SellerProfileDialog {
         });
         executor.execute(loadTask);
 
-        dialog.show();
+        return new EmbeddedView(EmbeddedView.wrapFullHeightPage(card, 940), executor::shutdownNow);
     }
 
     private static void updateFollowButton(Button button, boolean following) {

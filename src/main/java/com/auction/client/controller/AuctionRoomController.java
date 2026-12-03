@@ -64,11 +64,18 @@ public final class AuctionRoomController implements AutoCloseable {
     private String imageTitle;
 
     public AuctionRoomController(AuthenticatedSession session, String auctionId, Runnable onExit) {
-        this(session, auctionId, onExit, null);
+        this(session, auctionId, onExit, null, null);
     }
 
     public AuctionRoomController(AuthenticatedSession session, String auctionId,
                                  Runnable onExit, java.util.function.Consumer<String> onOpenAuction) {
+        this(session, auctionId, onExit, onOpenAuction, null);
+    }
+
+    public AuctionRoomController(AuthenticatedSession session, String auctionId,
+                                 Runnable onExit,
+                                 java.util.function.Consumer<String> onOpenAuction,
+                                 java.util.function.Consumer<String> onOpenSellerProfile) {
         this.session = session;
         service = new AuctionRoomService(session.client(), auctionId,
                 value -> Platform.runLater(() -> { if (!closed) apply(value); }),
@@ -100,12 +107,8 @@ public final class AuctionRoomController implements AutoCloseable {
         sellerProfileButton.setVisible(false);
         sellerProfileButton.setManaged(false);
         sellerProfileButton.setOnAction(event -> {
-            if (snapshot != null && !snapshot.sellerId().isBlank() && view.getScene() != null) {
-                SellerProfileDialog.show(
-                        view.getScene().getWindow(),
-                        new AccountClientService(session.client()),
-                        snapshot.sellerId(),
-                        onOpenAuction);
+            if (snapshot != null && !snapshot.sellerId().isBlank() && onOpenSellerProfile != null) {
+                onOpenSellerProfile.accept(snapshot.sellerId());
             }
         });
         VBox details = new VBox(12, label("Thông tin sản phẩm", "ticket-title"), description, sellerProfileButton);
@@ -345,10 +348,13 @@ public final class AuctionRoomController implements AutoCloseable {
     }
 
     private boolean isSellerView() {
-        return (session != null && session.isSellerAccount()) || isOwnAuction();
+        return (session != null && (session.isSellerAccount() || session.isAdminAccount())) || isOwnAuction();
     }
 
     private String sellerNoticeText() {
+        if (session != null && session.isAdminAccount()) {
+            return "Tài khoản Quản trị viên (Admin) chỉ giám sát phiên đấu giá, không tham gia đặt giá.";
+        }
         return isOwnAuction()
                 ? "Bạn là người bán của phiên đấu giá này nên chỉ có thể theo dõi diễn biến giá."
                 : "Tài khoản Người bán (Seller) chỉ có thể theo dõi phiên, không thể tham gia đặt giá.";

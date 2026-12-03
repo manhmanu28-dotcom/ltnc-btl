@@ -3,12 +3,12 @@ package com.auction.client.ui;
 import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AccountClientService.WalletSnapshot;
 import com.auction.client.service.AccountClientService.WalletTransactionItem;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
@@ -18,11 +18,9 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 import java.text.NumberFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,8 +29,8 @@ import java.util.function.Consumer;
 import static com.auction.client.ui.AuctionTheme.label;
 
 /**
- * WalletDialog: Hộp thoại Nạp / Rút tiền với bảng lịch sử 3 cột:
- * 1) Mã giao dịch | 2) Biến động số tiền (xanh lá khi nạp, đỏ khi rút) | 3) Số dư sau giao dịch.
+ * WalletDialog: Trang Ví điện tử Nạp / Rút tiền nhúng trực tiếp trong cửa sổ chính
+ * với bảng lịch sử 3 cột: Mã giao dịch | Biến động số tiền (xanh lá / đỏ) | Số dư sau giao dịch.
  */
 public final class WalletDialog {
 
@@ -41,17 +39,11 @@ public final class WalletDialog {
     private WalletDialog() {
     }
 
-    public static void show(Window owner, AccountClientService service, Consumer<Double> onBalanceChanged) {
-        Stage dialog = new Stage();
-        dialog.initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            dialog.initOwner(owner);
-        }
-        dialog.setTitle("BIDION · Ví tiền (Nạp / Rút)");
-        dialog.getIcons().setAll(AuctionTheme.appIcon());
-
+    public static EmbeddedView createEmbeddedView(AccountClientService service,
+                                                  Consumer<Double> onBalanceChanged,
+                                                  Runnable onBack) {
         ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "Auction-Wallet-Dialog");
+            Thread t = new Thread(r, "Auction-Wallet-View");
             t.setDaemon(true);
             return t;
         });
@@ -81,7 +73,7 @@ public final class WalletDialog {
         Button depositBtn = new Button("+ Nạp tiền");
         depositBtn.getStyleClass().addAll("primary-button", "wallet-deposit-btn");
         Button withdrawBtn = new Button("− Rút tiền");
-        withdrawBtn.getStyleClass().addAll("ghost-button", "wallet-withdraw-btn");
+        withdrawBtn.getStyleClass().addAll("danger-button", "wallet-withdraw-btn");
 
         HBox actionRow = new HBox(10, amountField, depositBtn, withdrawBtn);
         actionRow.setAlignment(Pos.CENTER_LEFT);
@@ -100,11 +92,10 @@ public final class WalletDialog {
         statusLabel.getStyleClass().add("message");
         statusLabel.setWrapText(true);
 
-        // Bảng lịch sử giao dịch 3 cột theo đúng yêu cầu:
-        // Cột 1: Mã giao dịch | Cột 2: Biến động số tiền (Xanh lá / Đỏ) | Cột 3: Số dư sau giao dịch
         TableView<WalletTransactionItem> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("Chưa có giao dịch nạp/rút nào."));
+        table.setMinHeight(240);
         VBox.setVgrow(table, Priority.ALWAYS);
 
         TableColumn<WalletTransactionItem, String> idCol = new TableColumn<>("Mã giao dịch");
@@ -112,7 +103,7 @@ public final class WalletDialog {
         idCol.setMinWidth(180);
 
         TableColumn<WalletTransactionItem, WalletTransactionItem> deltaCol = new TableColumn<>("Biến động số tiền");
-        deltaCol.setCellValueFactory(cell -> new javafx.beans.property.SimpleObjectProperty<>(cell.getValue()));
+        deltaCol.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue()));
         deltaCol.setMinWidth(180);
         deltaCol.setCellFactory(col -> new TableCell<>() {
             @Override
@@ -135,7 +126,7 @@ public final class WalletDialog {
         balanceAfterCol.setCellValueFactory(cell -> new SimpleStringProperty(formatVnd(cell.getValue().balanceAfter())));
         balanceAfterCol.setMinWidth(180);
 
-        table.getColumns().setAll(java.util.List.of(idCol, deltaCol, balanceAfterCol));
+        table.getColumns().setAll(List.of(idCol, deltaCol, balanceAfterCol));
 
         Consumer<WalletSnapshot> applySnapshot = snap -> {
             totalBalanceValue.setText(formatVnd(snap.balance()));
@@ -198,13 +189,8 @@ public final class WalletDialog {
         depositBtn.setOnAction(e -> submitTransaction.accept(true));
         withdrawBtn.setOnAction(e -> submitTransaction.accept(false));
 
-        Button closeBtn = new Button("Đóng");
-        closeBtn.getStyleClass().add("ghost-button");
-        closeBtn.setOnAction(e -> dialog.close());
-        HBox footer = new HBox(closeBtn);
-        footer.setAlignment(Pos.CENTER_RIGHT);
-
-        VBox root = new VBox(14,
+        VBox card = new VBox(14,
+                EmbeddedView.backHeader("← Quay lại sàn đấu giá", onBack),
                 label("VÍ ĐIỆN TỬ BIDION", "eyebrow"),
                 label("Nạp & rút tiền tài khoản", "card-title"),
                 summaryRow,
@@ -213,17 +199,10 @@ public final class WalletDialog {
                 quickRow,
                 statusLabel,
                 label("Lịch sử nạp / rút tiền", "field-caption"),
-                table,
-                footer);
-        root.setPadding(new Insets(22));
-        root.getStyleClass().add("auth-card");
-        AuctionTheme.apply(root);
+                table);
+        card.setPadding(new Insets(22));
+        card.getStyleClass().add("auth-card");
 
-        Scene scene = new Scene(root, 680, 580);
-        dialog.setScene(scene);
-        dialog.setOnHidden(e -> executor.shutdownNow());
-
-        // Tải số dư & lịch sử ngay khi mở
         Task<WalletSnapshot> loadTask = new Task<>() {
             @Override
             protected WalletSnapshot call() throws Exception {
@@ -237,7 +216,7 @@ public final class WalletDialog {
         loadTask.setOnFailed(e -> setStatus(statusLabel, "Không thể tải ví: " + loadTask.getException().getMessage(), false));
         executor.execute(loadTask);
 
-        dialog.show();
+        return new EmbeddedView(EmbeddedView.wrapFullHeightPage(card, 940), executor::shutdownNow);
     }
 
     private static void setStatus(Label label, String text, boolean success) {

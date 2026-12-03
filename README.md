@@ -1,7 +1,7 @@
 # BIDION — Nền Tảng Đấu Giá Trực Tuyến Thời Gian Thực
 
 > **Bài tập lớn môn Lập trình Nâng cao (LTNC)**  
-> Hệ thống đấu giá trực tuyến đa người dùng theo kiến trúc **Client–Server (JavaFX 17 + TCP Socket / JSON + SQLite / Cloud PostgreSQL / MySQL)**, tích hợp **xác minh Email OTP 3 bước** cho đăng ký & quên mật khẩu (SMTP thuần JDK 17 qua STARTTLS/SSL), quản lý hồ sơ & chuyển đổi vai trò **`BIDDER` ↔ `SELLER`** chuyên nghiệp, **trang cá nhân Người bán + theo dõi + thông báo tức thời (Realtime Push)**, **Ví tiền Nạp / Rút** với sổ giao dịch 3 cột & cơ chế ký quỹ (Escrow Hold), đồng bộ luồng `ReentrantLock`, đấu giá tự động `PriorityQueue`, chống đặt giá phút chót (Anti-sniping), phòng đấu giá nhúng trực tiếp trong cửa sổ chính và giao diện **BIDION** chuyển đổi Sáng/Tối mượt mà toàn màn hình.
+> Hệ thống đấu giá trực tuyến đa người dùng theo kiến trúc **Client–Server (JavaFX 17 + TCP Socket / JSON + SQLite / Cloud PostgreSQL / MySQL)**, tích hợp **xác minh Email OTP 3 bước** cho đăng ký & quên mật khẩu (SMTP thuần JDK 17 qua STARTTLS/SSL), quản lý hồ sơ & chuyển đổi vai trò **`BIDDER` ↔ `SELLER`** chuyên nghiệp, **trang cá nhân Người bán + theo dõi + thông báo tức thời (Realtime Push)**, **Ví tiền Nạp / Rút** với sổ giao dịch 3 cột & cơ chế ký quỹ (Escrow Hold), **hệ thống Quản trị Admin (`BIDION`) với hàng đợi duyệt sản phẩm Seller, cảnh báo vi phạm thời hạn 7 ngày (vi phạm lần 2 tự xóa vĩnh viễn), gỡ cảnh báo, xóa phiên đấu giá hoàn cọc và xóa tài khoản**, đồng bộ luồng `ReentrantLock`, đấu giá tự động `PriorityQueue`, chống đặt giá phút chót (Anti-sniping), **kiến trúc giao diện 1 cửa sổ duy nhất (`EmbeddedView` SPA)** và giao diện **BIDION** chuyển đổi Sáng / **Tối phong cách CS2 Tactical Dark** mượt mà toàn màn hình.
 
 ---
 
@@ -47,8 +47,8 @@ powershell -ExecutionPolicy Bypass -File .\run.ps1 Preview
 
 **BIDION** là ứng dụng đấu giá trực tuyến (tập trung trải nghiệm sàn đấu giá vật phẩm / CS2 Skins) cho phép nhiều người dùng đăng ký xác minh email qua OTP, quản lý ví tiền nạp/rút, chuyển đổi linh hoạt giữa vai trò **Người đấu giá (`BIDDER`)** và **Người bán (`SELLER`)**, theo dõi Người bán để nhận thông báo đơn hàng mới tức thời, và tham gia đấu giá cạnh tranh theo thời gian thực. Dự án xây dựng trên nền tảng **Java 17 & Apache Maven**, tách biệt hai khối chính:
 
-- `com.auction.server`: Máy chủ đa luồng (`AuctionServer` + `ThreadPoolExecutor`), mô hình OOP Domain (`BaseEntity`, `User`, `Item`, `Auction`), Concurrency Engine (`ReentrantLock` + Escrow Hold), State Machine, Auto-Bidding (`PriorityQueue`), Anti-sniping, Observer Realtime Broadcast (cả theo phòng đấu giá lẫn đẩy trực tiếp tới từng `userId`), dịch vụ gửi/xác minh Email OTP đa người dùng (`EmailOtpService`, `SmtpEmailSender`), và tầng lưu trữ đa hệ CSDL (`DBConnection` hỗ trợ SQLite, Cloud PostgreSQL, Cloud MySQL + tự nâng cấp schema, cùng bộ DAO `UserDAO`, `ItemDAO`, `AuctionDAO`, `BidDAO`, `FollowDAO`, `NotificationDAO`, `WalletDAO` và `AuctionPersistenceService`).
-- `com.auction.client`: Ứng dụng Desktop đa nền tảng **JavaFX 17** với màn hình khởi động (`StartupIntro`), đăng nhập / đăng ký 3 bước OTP / quên mật khẩu 3 bước OTP (`AuthenticationController`), thanh tài khoản gộp Dropdown chuyên nghiệp kèm nút Thông báo & Ví tiền (`ClientApplication`), sàn khám phá & đăng bán skin (`AuctionListController`, `SkinCatalog`, `SkinPicker`, `SkinPromoBanner`), phòng đấu giá trực tiếp nhúng ngay trong cửa sổ chính (`AuctionRoomController`), các hộp thoại tương tác (`ProfileDialog`, `SellerProfileDialog`, `NotificationDialog`, `WalletDialog`), và hiệu ứng chuyển chủ đề Sáng / Tối mượt toàn màn hình (`ThemeTransition`).
+- `com.auction.server`: Máy chủ đa luồng (`AuctionServer` + `ThreadPoolExecutor`), mô hình OOP Domain (`BaseEntity`, `User`, `Item`, `Auction`), Concurrency Engine (`ReentrantLock` + Escrow Hold), State Machine, Auto-Bidding (`PriorityQueue`), Anti-sniping, Observer Realtime Broadcast (theo phòng đấu giá, theo vai trò `sendToRole`, đẩy trực tiếp theo `userId` và cưỡng chế đăng xuất `forceLogoutUser`), dịch vụ gửi/xác minh Email OTP đa người dùng (`EmailOtpService`, `SmtpEmailSender`), tài khoản Admin mặc định (`BIDION`), và tầng lưu trữ đa hệ CSDL (`DBConnection` hỗ trợ SQLite, Cloud PostgreSQL, Cloud MySQL + tự nâng cấp schema, cùng bộ DAO `UserDAO`, `ItemDAO`, `AuctionDAO`, `BidDAO`, `FollowDAO`, `NotificationDAO`, `WalletDAO`, `PendingAuctionDAO`, `WarningDAO` và `AuctionPersistenceService`).
+- `com.auction.client`: Ứng dụng Desktop đa nền tảng **JavaFX 17** theo kiến trúc **1 cửa sổ duy nhất (`EmbeddedView` SPA — không bật cửa sổ popup mới)** với màn hình khởi động (`StartupIntro`), đăng nhập / đăng ký 3 bước OTP / quên mật khẩu 3 bước OTP (`AuthenticationController`), thanh tài khoản gộp Dropdown kèm nút Quản trị Admin / Thông báo / Ví tiền (`ClientApplication`), sàn khám phá & form đăng bán nhúng (`AuctionListController`, `SkinCatalog`, `SkinPicker`, `SkinPromoBanner`), phòng đấu giá trực tiếp nhúng (`AuctionRoomController`), các màn hình chức năng nhúng (`AdminDashboardDialog`, `ProfileDialog`, `SellerProfileDialog`, `NotificationDialog`, `WalletDialog`), và hiệu ứng chuyển chủ đề Sáng / **Tối CS2 Tactical Dark** mượt toàn màn hình (`ThemeTransition`).
 
 ### Phân quyền người dùng (`User` Hierarchy)
 
@@ -57,8 +57,8 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
 | Vai trò | Lớp đại diện | Mô tả quyền hạn |
 | :--- | :--- | :--- |
 | `BIDDER` | `Bidder` | Được phép tham gia đặt giá thủ công & Auto-Bid (`canBid() = true`), theo dõi Người bán và nhận thông báo tức thời, nạp/rút ví với cơ chế phong tỏa ký quỹ (`heldBalance`). **Không được đăng bán sản phẩm (`canCreateAuction() = false`)** và không được tự đặt giá vào phiên của chính mình. Tài khoản đăng ký mới mặc định là `BIDDER`. |
-| `SELLER` | `Seller` | Được phép đăng bán sản phẩm & mở phiên đấu giá mới (`canCreateAuction() = true`), có điểm uy tín (`rating` từ `0.0` đến `5.0`), quản lý gian hàng, danh sách người theo dõi và lịch sử sản phẩm đã đăng bán. **Không được tham gia đặt giá (`canBid() = false`)**. |
-| `ADMIN` | `Admin` | Quản trị hệ thống: khóa/mở khóa tài khoản vi phạm (`UserDAO.setUserLocked`), hủy phiên đấu giá (`CANCEL_AUCTION`). |
+| `SELLER` | `Seller` | Được phép gửi đơn đăng bán sản phẩm (`canCreateAuction() = true`) vào **hàng đợi chờ Admin duyệt**, có điểm uy tín (`rating` từ `0.0` đến `5.0`), quản lý gian hàng, danh sách người theo dõi và lịch sử sản phẩm đã đăng bán. **Không được tham gia đặt giá (`canBid() = false`)**. |
+| `ADMIN` | `Admin` | Quản trị toàn hệ thống (tài khoản mặc định: **`BIDION`** / mật khẩu **`123`**): phê duyệt hoặc từ chối đơn đăng bán của Seller trong hàng đợi; quản lý & xóa phiên đấu giá đang mở (tự động giải phóng tiền cọc cho Bidder và gỡ realtime trên toàn sàn); gửi cảnh báo vi phạm có thời hạn **1 tuần / 7 ngày** cho Seller & Bidder (vi phạm lần 2 trong hạn tự động **xóa tài khoản vĩnh viễn**); gỡ bỏ cảnh báo cho người dùng; xóa trực tiếp tài khoản người dùng; giám sát phòng đấu giá ở chế độ chỉ đọc. |
 
 ### Danh sách thành viên nhóm
 
@@ -87,9 +87,14 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
   - **Hiển thị thông tin khác nhau theo từng vai trò**:
     - *Bidder*: thống kê Tổng số dư / Khả dụng / Đang phong tỏa, form hồ sơ người mua, tab Đặc quyền Người đấu giá.
     - *Seller*: thống kê Điểm uy tín / Người theo dõi / Đã đăng bán, form hồ sơ gian hàng, tab Gian hàng & danh sách Người theo dõi + lịch sử phiên đã đăng bán.
+- **Hệ thống Quản trị Admin (`BIDION` / `123`), Hàng đợi duyệt sản phẩm & Kiểm duyệt người dùng:**
+  - **Hàng đợi phê duyệt đơn đăng bán (`pending_auctions` / `PendingAuctionDAO`)**: Khi `SELLER` gửi yêu cầu đăng bán (`CREATE_AUCTION`), sản phẩm **không hiển thị ngay lên sàn** mà được chuyển vào hàng đợi trạng thái `PENDING` và thông báo tức thời tới Admin (`sendToRole("ADMIN", ...)`). Chỉ khi Admin bấm **Duyệt mở bán** (`ADMIN_APPROVE_AUCTION`), phiên đấu giá mới chính thức lên sàn, thông báo cho Seller và đẩy tin mới tới toàn bộ người theo dõi Seller. Nếu không đạt chuẩn, Admin có thể **Từ chối** (`ADMIN_REJECT_AUCTION`) kèm lý do gửi thẳng cho Seller.
+  - **Quản lý & Xóa phiên đấu giá (`ADMIN_DELETE_AUCTION`)**: Trong tab **Quản lý phiên đấu giá** của `AdminDashboardDialog`, Admin có thể xem mọi phiên trên sàn và xóa trực tiếp (có bước xác nhận inline ngay trên dòng). Khi xóa, Server tự động hủy phiên để **hoàn trả toàn bộ tiền cọc đang phong tỏa (`heldBalance`) cho Bidder**, xóa dữ liệu khỏi `AuctionManager` & CSDL, gửi thông báo kèm lý do cho Seller và phát sóng `STATUS_UPDATE` (`eventType="AUCTION_DELETED"`) để mọi Client gỡ phiên khỏi sàn ngay lập tức.
+  - **Cảnh báo vi phạm thời hạn 1 tuần (`user_warnings` / `WarningDAO`, `ADMIN_WARN_USER`)**: Admin có thể gửi cảnh báo kèm lý do tới bất kỳ `SELLER` hoặc `BIDDER` nào. Cảnh báo lần 1 có hiệu lực **7 ngày (1 tuần)**, hiển thị banner cảnh báo nổi bật và gửi thông báo realtime ghi rõ: *"Nếu tiếp tục vi phạm lần 2 trong thời hạn 1 tuần, tài khoản sẽ bị XÓA VĨNH VIỄN"*. Nếu tái phạm lần 2 trong hạn 7 ngày, hệ thống tự động **xóa tài khoản vĩnh viễn**, đá khỏi phiên đăng nhập đang mở (`forceLogoutUser`) và hiển thị thông báo trên màn hình đăng nhập.
+  - **Gỡ cảnh báo (`ADMIN_CLEAR_WARNINGS`) & Xóa tài khoản trực tiếp (`ADMIN_DELETE_USER`)**: Admin có nút **✓ Gỡ cảnh báo** để xóa cảnh báo đang hiệu lực (reset mốc vi phạm về `0/2` và báo realtime cho người dùng), cũng như nút **Xóa vĩnh viễn** tài khoản vi phạm (có bảo vệ chống tự xóa Admin).
 - **Trang cá nhân Người bán (Seller Profile), Theo dõi & Thông báo tức thời (Realtime Push):**
-  - Nhấn vào liên kết tên Người bán trên thẻ sản phẩm hoặc trong phòng đấu giá để mở `SellerProfileDialog`: xem tiểu sử, điểm uy tín, số lượng & danh sách người theo dõi, toàn bộ sản phẩm người đó đã đăng bán (bấm *Xem phiên →* để mở ngay) và nút **Theo dõi / Hủy theo dõi**.
-  - Khi một `SELLER` tạo phiên đăng bán mới (`CREATE_AUCTION`), Server lập tức lưu bản ghi vào bảng `notifications` (`NotificationDAO`) và đẩy bản tin Realtime `NOTIFY_UPDATE` trực tiếp tới mọi tài khoản đang theo dõi Seller đó qua `SocketBroadcastManager.sendToUser(...)`.
+  - Nhấn vào liên kết tên Người bán trên thẻ sản phẩm hoặc trong phòng đấu giá để mở màn hình trang cá nhân Seller (`SellerProfileDialog`): xem tiểu sử, điểm uy tín, số lượng & danh sách người theo dõi, toàn bộ sản phẩm người đó đã đăng bán (bấm *Xem phiên →* để mở ngay) và nút **Theo dõi / Hủy theo dõi**.
+  - Khi sản phẩm của một `SELLER` được Admin duyệt mở bán (`ADMIN_APPROVE_AUCTION`), Server lập tức lưu bản ghi vào bảng `notifications` (`NotificationDAO`) và đẩy bản tin Realtime `NOTIFY_UPDATE` trực tiếp tới mọi tài khoản đang theo dõi Seller đó qua `SocketBroadcastManager.sendToUser(...)`.
   - Mục **Thông báo** trên thanh điều hướng tự động cập nhật số chưa đọc ngay lập tức, làm nổi bật tin mới, hỗ trợ đánh dấu đã đọc và nhảy thẳng vào phòng đấu giá của sản phẩm mới đăng bán.
 - **Ví tiền Nạp / Rút & Bảng lịch sử giao dịch 3 cột:**
   - Nút **Ví tiền · Nạp/Rút** ngay trên thanh điều hướng hiển thị số dư hiện tại và mở `WalletDialog`.
@@ -106,9 +111,10 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
   - Cây kế thừa `BaseEntity` → `User` (`Bidder`, `Seller`, `Admin`) và `Item` (`ElectronicsItem`, `ArtItem`, `VehicleItem`) kèm `ItemFactory` (`EnumMap` registry).
   - Mỗi phiên `Auction` khóa bằng `ReentrantLock(true)` (FIFO) độc lập, kết hợp **Escrow Hold** trên `Bidder` (`tryHold`, `releaseHold`, `settleHold`) và bản chụp bất biến `AuctionSnapshot`.
   - State Machine chuẩn `OPEN` → `RUNNING` → `FINISHED` → `PAID` / `CANCELED` với `ScheduledExecutorService`, **Auto-Bidding (`PriorityQueue<AutoBidConfig>`)** có fallback khi hết số dư khả dụng, và **Anti-sniping** tự động gia hạn thêm `60 giây`.
-- **Giao diện BIDION JavaFX 17 tinh gọn & Phòng đấu giá nhúng trong cửa sổ chính:**
-  - Intro khởi động `StartupIntro`, hiệu ứng chuyển đổi **Sáng / Tối** cross-fade toàn màn hình mượt mà (`ThemeTransition`), danh mục CS2 Skins (`SkinCatalog`, `SkinPicker`, `SkinPromoBanner`, `SkinShowcase`).
-  - **Phòng đấu giá trực tiếp mở ngay trong cửa sổ chính** (không bật cửa sổ popup mới, không tràn màn hình laptop/DPI cao), tự căn chỉnh kích thước cửa sổ theo `Screen.getPrimary().getVisualBounds()`, ẩn khu vực đặt giá đối với Seller, hiển thị đồng hồ đếm ngược, nút đặt giá nhanh (+1/+2/+5 bước) và biểu đồ `LineChart` diễn biến giá thời gian thực.
+- **Giao diện BIDION JavaFX 17 — Kiến trúc 1 cửa sổ duy nhất (Single-Window SPA) & Chủ đề Tối CS2 Tactical Dark:**
+  - **Không bao giờ bật cửa sổ popup mới (`EmbeddedView`)**: Toàn bộ màn hình — Sàn đấu giá, Phòng đấu giá trực tiếp, Form đăng bán skin (`SkinPicker`), Bảng điều khiển Admin (`AdminDashboardDialog`), Hồ sơ cá nhân (`ProfileDialog`), Trang Seller (`SellerProfileDialog`), Ví tiền (`WalletDialog`) và Thông báo (`NotificationDialog`) — đều điều hướng mượt mà ngay bên trong **1 cửa sổ ứng dụng duy nhất** kèm nút quay lại sàn đấu giá, tự căn chỉnh kích thước theo `Screen.getPrimary().getVisualBounds()`.
+  - **Chủ đề Tối CS2 Tactical Dark (`auction.css`)**: Tinh chỉnh bảng màu tối sâu, cân bằng độ tương phản phù hợp sàn đấu giá skin CS2 chuyên nghiệp (nền chính `#0B0E14`, thẻ bề mặt `#121722`, vùng nhập liệu & nút phụ `#18202F`, viền `#232D40` / `#324059`, điểm nhấn xanh thép `#5C9BFF` & hổ phách cảnh báo `#F5B041`, khung trưng bày skin nền tối làm nổi bật chi tiết vũ khí), kết hợp hiệu ứng chuyển đổi **Sáng / Tối** cross-fade toàn màn hình (`ThemeTransition`) và intro khởi động `StartupIntro`.
+  - Phòng đấu giá trực tiếp ẩn khu vực đặt giá đối với Seller & Admin (chế độ chỉ đọc), hiển thị đồng hồ đếm ngược, nút đặt giá nhanh (+1/+2/+5 bước) và biểu đồ `LineChart` diễn biến giá thời gian thực.
 
 ---
 
@@ -116,17 +122,17 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
 
 ```mermaid
 flowchart LR
-    subgraph ClientApp["Client (JavaFX 17 - BIDION)"]
-        Intro["StartupIntro & ThemeTransition"]
+    subgraph ClientApp["Client (JavaFX 17 - Single-Window SPA)"]
+        Intro["StartupIntro & ThemeTransition (Light / CS2 Dark)"]
         AuthUI["AuthenticationController (3-Step OTP Register & Forgot Password)"]
-        NavBar["Navbar: Notifications, Wallet, Account Dropdown"]
-        MarketUI["AuctionListController & SkinPicker"]
+        NavBar["Navbar: Admin, Notifications, Wallet, Account Dropdown"]
+        MarketUI["AuctionListController & Embedded SkinPicker"]
         RoomUI["AuctionRoomController (Embedded Live Room + LineChart)"]
-        Dialogs["ProfileDialog, SellerProfileDialog, WalletDialog, NotificationDialog"]
+        Views["EmbeddedView Pages: AdminDashboard, Profile, SellerProfile, Wallet, Notification"]
         NetClient["AuctionSocketClient (Listener Thread)"]
         AuthUI --> NetClient
-        NavBar --> Dialogs
-        Dialogs --> NetClient
+        NavBar --> Views
+        Views --> NetClient
         MarketUI --> RoomUI
         MarketUI --> NetClient
         RoomUI --> NetClient
@@ -135,13 +141,13 @@ flowchart LR
     subgraph ServerApp["Server (Java 17 - AuctionServer)"]
         Host["ServerApplication / HostedServerManager"]
         Pool["ThreadPoolExecutor + ClientHandler"]
-        AuthSvc["AuthenticationService + EmailOtpService"]
+        AuthSvc["AuthenticationService (Default Admin BIDION) + EmailOtpService"]
         Mailer["SmtpEmailSender (JDK 17 STARTTLS/SSL)"]
         Service["AuctionManager"]
         Core["Auction (ReentrantLock + PriorityQueue + Snapshot)"]
-        Obs["SocketBroadcastManager (Room + User Push)"]
+        Obs["SocketBroadcastManager (Room + Role + User Push + ForceLogout)"]
         Persist["AuctionPersistenceService (Observer)"]
-        DAO["UserDAO / ItemDAO / AuctionDAO / BidDAO / FollowDAO / NotificationDAO / WalletDAO"]
+        DAO["UserDAO / ItemDAO / AuctionDAO / BidDAO / FollowDAO / NotificationDAO / WalletDAO / PendingAuctionDAO / WarningDAO"]
         DBConn["DBConnection (SQLite / PostgreSQL / MySQL)"]
 
         Host --> Pool
@@ -196,7 +202,7 @@ ltnc-btl/
 ├── NHIEMVU.md                           # Bảng phân công nhiệm vụ và barem chấm điểm
 ├── README.md                            # Tài liệu giới thiệu & hướng dẫn dự án
 └── src/
-    ├── database/schema.sql              # Schema: users, items, auctions, bid_transactions, seller_followers, notifications, wallet_transactions
+    ├── database/schema.sql              # Schema: users, items, auctions, bid_transactions, seller_followers, notifications, wallet_transactions, pending_auctions, user_warnings
     ├── main/
     │   ├── java/com/auction/
     │   │   ├── client/
@@ -204,12 +210,12 @@ ltnc-btl/
     │   │   │   ├── controller/          # AuthenticationController, AuctionListController, AuctionRoomController, AuctionDemoController
     │   │   │   ├── model/               # AuthenticatedSession, AuctionSummary, AuctionRoomSnapshot, SkinDefinition
     │   │   │   ├── service/             # AuthenticationClientService, AccountClientService, AuctionListService, AuctionRoomService, ConnectionPreferences, SkinCatalog
-    │   │   │   └── ui/                  # AuctionTheme, StartupIntro, ThemeTransition, ThemePausable, ButtonMotion, PasswordInput,
-    │   │   │                            # ProfileDialog, SellerProfileDialog, NotificationDialog, WalletDialog,
+    │   │   │   └── ui/                  # AuctionTheme, StartupIntro, ThemeTransition, ThemePausable, ButtonMotion, PasswordInput, EmbeddedView,
+    │   │   │                            # AdminDashboardDialog, ProfileDialog, SellerProfileDialog, NotificationDialog, WalletDialog,
     │   │   │                            # ServerBrowserDialog, ProductArtwork, SkinPicker, SkinPromoBanner, SkinShowcase
     │   │   └── server/
     │   │       ├── ServerApplication.java
-    │   │       ├── dao/                 # UserDAO, ItemDAO, AuctionDAO, BidDAO, FollowDAO, NotificationDAO, WalletDAO
+    │   │       ├── dao/                 # UserDAO, ItemDAO, AuctionDAO, BidDAO, FollowDAO, NotificationDAO, WalletDAO, PendingAuctionDAO, WarningDAO
     │   │       ├── database/            # DBConnection (Singleton, SQLite/PostgreSQL/MySQL, Auto-Migration)
     │   │       ├── exception/           # AuctionException, InvalidBidException, AuctionClosedException, InvalidStateTransitionException
     │   │       ├── model/
@@ -418,6 +424,8 @@ classDiagram
         +watchAuction(String, ClientHandler) void
         +broadcastToAuction(String, SocketResponse) void
         +sendToUser(String, SocketResponse) void
+        +sendToRole(String, SocketResponse) void
+        +forceLogoutUser(String) void
     }
 
     class AuctionSocketClient {
@@ -428,6 +436,7 @@ classDiagram
     }
 
     class AuthenticationService {
+        +ensureDefaultAdminAccount() void
         +requestRegistrationOtp(String) void
         +verifyRegistrationOtp(String, String) String
         +register(String, String, String, String, String) User
@@ -480,6 +489,8 @@ classDiagram
     FollowDAO --> DBConnection
     NotificationDAO --> DBConnection
     WalletDAO --> DBConnection
+    PendingAuctionDAO --> DBConnection
+    WarningDAO --> DBConnection
 ```
 
 ### 5.3. Ứng dụng Desktop JavaFX (`client`)
@@ -524,8 +535,19 @@ classDiagram
         +getWallet() WalletSnapshot
         +deposit(double, String) WalletSnapshot
         +withdraw(double, String) WalletSnapshot
+        +getPendingAuctions() List~PendingAuctionItem~
+        +approvePendingAuction(String) String
+        +rejectPendingAuction(String, String) String
+        +getAdminUsers() List~AdminUserItem~
+        +warnUser(String, String) AdminWarnResult
+        +clearUserWarnings(String) String
+        +deleteUser(String, String) String
+        +getAllAuctionsForAdmin() List~AdminAuctionItem~
+        +deleteAuction(String, String) String
     }
 
+    class EmbeddedView
+    class AdminDashboardDialog
     class ProfileDialog
     class SellerProfileDialog
     class NotificationDialog
@@ -534,6 +556,8 @@ classDiagram
     ClientApplication --> StartupIntro
     ClientApplication --> AuthenticationController
     ClientApplication --> AuctionListController
+    ClientApplication --> EmbeddedView
+    ClientApplication ..> AdminDashboardDialog
     ClientApplication ..> ProfileDialog
     ClientApplication ..> NotificationDialog
     ClientApplication ..> WalletDialog
@@ -580,12 +604,20 @@ Client và Server trao đổi các bản tin **JSON 1 dòng (Single-line JSON)**
 | `UNWATCH_AUCTION` | Client → Server | Hủy theo dõi cập nhật Realtime cho một `auctionId`. |
 | `PLACE_BID` | Client → Server | Đặt giá thủ công (`auctionId`, `amount`, chỉ dành cho `BIDDER`); tự động kích hoạt Auto-Bid, Anti-sniping & lưu CSDL. |
 | `AUTO_BID` | Client → Server | Đăng ký đấu giá tự động (`auctionId`, `maxBid`, `increment`, chỉ dành cho `BIDDER`). |
-| `CREATE_AUCTION` | Client → Server | Tạo phiên đấu giá mới qua `ItemFactory` (chỉ dành cho `SELLER`), lưu CSDL, phát `STATUS_UPDATE` (`AUCTION_CREATED`) và đẩy `NOTIFY_UPDATE` tức thời cho người theo dõi. |
+| `CREATE_AUCTION` | Client → Server | Gửi đơn đăng bán sản phẩm mới (chỉ dành cho `SELLER`) vào hàng đợi `pending_auctions` (trạng thái `PENDING`) chờ Admin xét duyệt và đẩy thông báo tới Admin. |
 | `CANCEL_AUCTION` | Client → Server | Hủy phiên đấu giá, hoàn tiền tạm giữ và cập nhật trạng thái trong CSDL. |
+| `ADMIN_GET_PENDING_AUCTIONS` | Client → Server | *(Chỉ Admin)* Lấy danh sách các đơn đăng bán sản phẩm đang chờ duyệt trong hàng đợi `pending_auctions`. |
+| `ADMIN_APPROVE_AUCTION` | Client → Server | *(Chỉ Admin)* Phê duyệt đơn chờ duyệt: tạo `Auction` qua `ItemFactory`, đăng lên sàn, phát `STATUS_UPDATE` (`AUCTION_CREATED`), thông báo cho Seller và toàn bộ người theo dõi Seller. |
+| `ADMIN_REJECT_AUCTION` | Client → Server | *(Chỉ Admin)* Từ chối đơn chờ duyệt kèm lý do và gửi thông báo realtime cho Seller. |
+| `ADMIN_GET_USERS` | Client → Server | *(Chỉ Admin)* Lấy danh sách toàn bộ tài khoản (vai trò, số dư ví, trạng thái khóa, số cảnh báo hiệu lực trong 7 ngày, hạn cảnh báo & lý do gần nhất). |
+| `ADMIN_WARN_USER` | Client → Server | *(Chỉ Admin)* Gửi cảnh báo vi phạm hiệu lực **7 ngày (1 tuần)** tới Seller/Bidder (ghi rõ tái phạm lần 2 sẽ xóa vĩnh viễn); nếu đang có cảnh báo hiệu lực, tự động **xóa vĩnh viễn tài khoản** và ngắt kết nối tức thời. |
+| `ADMIN_CLEAR_WARNINGS` | Client → Server | *(Chỉ Admin)* Gỡ bỏ toàn bộ cảnh báo vi phạm của người dùng, đưa trạng thái về `0/2` và gửi thông báo realtime `WARNING_CLEARED`. |
+| `ADMIN_DELETE_USER` | Client → Server | *(Chỉ Admin)* Xóa vĩnh viễn tài khoản người dùng (bảo vệ không cho xóa Admin), gửi thông báo `ACCOUNT_DELETED` và đá khỏi phiên đang đăng nhập. |
+| `ADMIN_DELETE_AUCTION` | Client → Server | *(Chỉ Admin)* Xóa phiên đấu giá khỏi sàn: tự động hủy phiên để hoàn trả tiền cọc đang phong tỏa (`heldBalance`) cho Bidder, xóa khỏi CSDL, báo cho Seller và broadcast `STATUS_UPDATE` (`AUCTION_DELETED`). |
 | `BID_UPDATE` | Server → Client | Realtime Push khi có lượt đặt giá mới (kèm `timeExtended`, `newEndTime`, `transaction`). |
-| `STATUS_UPDATE` | Server → Client | Realtime Push khi phiên đổi trạng thái hoặc có phiên mới được tạo. |
-| `NOTIFY_UPDATE` | Server → Client | Realtime Push thông báo trực tiếp tới người theo dõi ngay khi Seller đăng bán sản phẩm mới. |
-| `ERROR` | Server → Client | Phản hồi lỗi khi bản tin thiếu `action` hoặc dữ liệu không hợp lệ. |
+| `STATUS_UPDATE` | Server → Client | Realtime Push khi phiên đổi trạng thái, có phiên mới được Admin duyệt mở bán (`AUCTION_CREATED`) hoặc bị Admin xóa (`AUCTION_DELETED`). |
+| `NOTIFY_UPDATE` | Server → Client | Realtime Push thông báo trực tiếp tới người dùng: sản phẩm mới từ Seller theo dõi, đơn chờ duyệt mới cho Admin (`PENDING_AUCTION_SUBMITTED`), kết quả duyệt/từ chối, cảnh báo 7 ngày (`ADMIN_WARNING`), gỡ cảnh báo (`WARNING_CLEARED`) hoặc thông báo xóa tài khoản (`ACCOUNT_DELETED`). |
+| `ERROR` | Server → Client | Phản hồi lỗi khi bản tin thiếu `action` hoặc dữ liệu không hợp lệ (luôn giữ nguyên `requestId`). |
 
 Ví dụ bản tin `PLACE_BID` (Client → Server):
 
@@ -656,8 +688,10 @@ mvn javafx:run "-Djavafx.args=--demo"
 mvn javafx:run "-Djavafx.args=--preview"
 ```
 
-### Lưu ý về dữ liệu & chạy trong IDE
+### Lưu ý về dữ liệu, Cloud Server & tài khoản Admin mặc định
 
+- **Chạy chung không cần mở Server trên từng máy (Cloud Deployment):** Khi Server được triển khai trên Cloud (Railway/Render với `Dockerfile` có sẵn) cùng các biến môi trường `AUCTION_SMTP_*` và địa chỉ server mặc định được cấu hình sẵn trong `auction-server.properties`, các máy thành viên chỉ cần chạy duy nhất lệnh `.\run.ps1 -Mode Client` để vào thẳng hệ thống dùng chung đầy đủ chức năng.
+- **Tài khoản Admin mặc định:** Server tự động khởi tạo sẵn tài khoản Quản trị viên **`BIDION`** (mật khẩu **`123`**) khi khởi động để duyệt hàng đợi sản phẩm và kiểm duyệt người dùng/phiên đấu giá.
 - **Dữ liệu bền vững & Cloud DB:** Hệ thống ưu tiên kết nối Cloud PostgreSQL/MySQL nếu có `AUCTION_DB_URL` hoặc file cục bộ `db.properties` (xem mẫu `db.properties.example`). Nếu không, dữ liệu được lưu cố định ngoài thư mục Git tại `C:\Users\<TenUser>\.bidion\auction.db`, nên commit/pull/clone mới sẽ không mất dữ liệu.
 - **Lỗi JavaFX trong IDE:** Nếu bấm Run trực tiếp `ClientApplication.java` bị báo `Error: JavaFX runtime components are missing`, hãy chạy bằng `.\run.ps1 Client`, Maven `javafx:run`, hoặc thêm `--module-path` + `--add-modules javafx.controls,javafx.fxml` vào Run Configuration.
 
@@ -670,11 +704,14 @@ mvn javafx:run "-Djavafx.args=--preview"
    - Thử bấm **Quên mật khẩu?** tại màn hình đăng nhập → nhập email tài khoản → xác minh OTP → đặt mật khẩu mới và đăng nhập lại bằng mật khẩu mới.
 2. **Quản lý Ví tiền Nạp / Rút & Bảng lịch sử 3 cột:**
    - Sau khi đăng nhập, bấm nút **Ví · Nạp/Rút** trên thanh điều hướng → thử nạp tiền (`+... VNĐ` xanh lá) và rút tiền (`-... VNĐ` đỏ) → kiểm tra 3 cột (`Mã giao dịch`, `Biến động số tiền`, `Số dư sau giao dịch`) và cơ chế chặn rút vượt số dư khả dụng khi đang đặt giá.
-3. **Chuyển đổi vai trò `BIDDER ↔ SELLER`, Trang cá nhân Seller & Thông báo tức thời:**
-   - Mở 2 cửa sổ Client đăng nhập 2 tài khoản khác nhau:
-     - Tài khoản 1 bấm vào ô Tài khoản Dropdown (`▾`) → chọn **Chuyển sang Người bán (Seller)** → kiểm tra giao diện hồ sơ Gian hàng & nút **+ Đăng bán sản phẩm** hiện lên.
-     - Tài khoản 2 (vai trò `Bidder`) bấm vào tên người bán trên thẻ sản phẩm → mở trang cá nhân Seller → bấm **+ Theo dõi người bán**.
-     - Tài khoản 1 đăng bán 1 sản phẩm mới → Tài khoản 2 lập tức nhận được thông báo mới ở nút **Thông báo** và bấm **Xem sản phẩm →** để mở phòng đấu giá trực tiếp ngay trong cửa sổ chính.
+3. **Chuyển đổi vai trò `BIDDER ↔ SELLER`, Hàng đợi duyệt Admin, Trang cá nhân Seller & Thông báo tức thời:**
+   - Mở 3 phiên Client (Seller, Bidder, Admin `BIDION` / `123`):
+     - Tài khoản Seller bấm **+ Đăng bán sản phẩm** (mở ngay trong cùng 1 cửa sổ) → gửi sản phẩm → xác nhận sản phẩm **chưa xuất hiện trên sàn** mà vào hàng đợi Admin.
+     - Tài khoản Admin mở **Quản trị Admin** (ngay trong cùng 1 cửa sổ) → tab **Hàng đợi duyệt sản phẩm** → bấm **✓ Duyệt mở bán** → sản phẩm lập tức hiện trên sàn và Bidder đang theo dõi Seller nhận thông báo tức thời tại nút **Thông báo**.
+4. **Kiểm duyệt Admin — Cảnh báo 7 ngày, Gỡ cảnh báo, Xóa phiên hoàn cọc & Xóa tài khoản:**
+   - Tại tab **Người dùng & Cảnh báo**: gửi cảnh báo lần 1 tới một Seller/Bidder → kiểm tra banner & thông báo ghi rõ thời hạn **1 tuần** và cảnh báo tái phạm lần 2 bị **XÓA VĨNH VIỄN**.
+   - Bấm **✓ Gỡ cảnh báo** → xác nhận số cảnh báo quay về `0/2` và người dùng nhận thông báo đã gỡ. Thử cảnh báo lại 2 lần liên tiếp trong hạn 7 ngày → lần 2 tự động xóa vĩnh viễn tài khoản và đá ra màn hình đăng nhập.
+   - Tại tab **Quản lý phiên đấu giá**: xóa một phiên đang có Bidder đặt giá → xác nhận phiên biến mất realtime khỏi sàn của mọi Client và tiền cọc (`heldBalance`) của Bidder được giải phóng hoàn toàn.
 
 ---
 
@@ -685,17 +722,17 @@ Hệ thống sử dụng **JUnit 5 (`junit-jupiter 5.10.0`)** và GitHub Actions
 | Bộ kiểm thử | Số test | Phạm vi kiểm chứng |
 | :--- | :---: | :--- |
 | [`AuctionConcurrencyTest`](src/test/java/com/auction/server/AuctionConcurrencyTest.java) | 12 | Đa hình OOP & `ItemFactory`, State Machine (`OPEN → RUNNING → FINISHED → PAID / CANCELED`), 50 luồng đặt cùng mức giá, 100 luồng cạnh tranh, Anti-sniping, Auto-Bid `PriorityQueue` & fallback khi hết số dư, Escrow Hold đa phiên, 80-thread stress test đa phiên, `AuctionSnapshot`, chặn `NaN`/`Infinity` và cô lập lỗi Lifecycle Monitor. |
-| [`SharedServerConnectivityTest`](src/test/java/com/auction/server/SharedServerConnectivityTest.java) | 9 | Parse `ServerEndpoint`, trích xuất URL Pinggy/ngrok từ log tunnel, UDP LAN Discovery & khử trùng lặp card mạng ảo, `GlobalServerRegistry` (ONLINE/OFFLINE), gộp 3 nguồn Server, `HostedServerManager` và đồng bộ realtime giữa 2 Client chung 1 Server. |
+| [`SharedServerConnectivityTest`](src/test/java/com/auction/server/SharedServerConnectivityTest.java) | 9 | Parse `ServerEndpoint`, trích xuất URL Pinggy/ngrok từ log tunnel, UDP LAN Discovery & khử trùng lặp card mạng ảo, `GlobalServerRegistry` (ONLINE/OFFLINE), gộp 3 nguồn Server, `HostedServerManager` và đồng bộ realtime giữa 2 Client chung 1 Server (qua hàng đợi duyệt Admin). |
+| [`AccountWalletSocialTest`](src/test/java/com/auction/server/AccountWalletSocialTest.java) | 9 | Đăng ký 3 bước Email → OTP → Mật khẩu (kể cả 5 người dùng song song), hồ sơ & chuyển vai trò `BIDDER ↔ SELLER`, Seller Profile + theo dõi + `NOTIFY_UPDATE` tức thời, Ví Nạp/Rút 3 cột & Escrow Hold, Quên mật khẩu 3 bước OTP, Hàng đợi duyệt Admin (`BIDION/123`), Cảnh báo 7 ngày (lần 2 xóa vĩnh viễn) & xóa tài khoản trực tiếp, Gỡ cảnh báo reset mốc vi phạm, và Xóa phiên đấu giá giải phóng tiền cọc + broadcast `AUCTION_DELETED`. |
 | [`PersistenceDAOTest`](src/test/java/com/auction/server/PersistenceDAOTest.java) | 6 | CRUD & đa hình `ItemDAO`, `AuctionDAO`, `BidDAO`, hỗ trợ đa hệ CSDL SQLite/PostgreSQL/MySQL, kiểm chứng `UserDAO.save()` không kích hoạt `ON DELETE CASCADE`, tự động gộp DB cũ và khôi phục nguyên vẹn sau khởi động lại Server. |
 | [`AuthenticationFlowTest`](src/test/java/com/auction/client/AuthenticationFlowTest.java) | 6 | Đăng ký xác minh OTP email bắt buộc (chặn thiếu/sai OTP), đăng nhập bền vững qua khởi động lại Server & SQLite, chặn trùng tài khoản, validate đầu vào, khóa tài khoản bởi Admin, chặn bỏ qua đăng nhập hoặc đặt giá sau `LOGOUT`. |
-| [`AccountWalletSocialTest`](src/test/java/com/auction/server/AccountWalletSocialTest.java) | 5 | Đăng ký 3 bước Email → OTP → Mật khẩu (kể cả 5 người dùng đăng ký song song), cập nhật hồ sơ & chuyển vai trò `BIDDER ↔ SELLER` đúng phân quyền, trang cá nhân Seller + theo dõi + thông báo Realtime `NOTIFY_UPDATE` tức thời, Ví tiền Nạp/Rút 3 cột & tôn trọng Escrow Hold, và Quên mật khẩu 3 bước OTP. |
+| [`SocketNetworkAndAlgorithmTest`](src/test/java/com/auction/server/SocketNetworkAndAlgorithmTest.java) | 5 | Serialize/Deserialize JSON 1 dòng, điều phối `ClientHandler` (`LOGIN`, `PLACE_BID`, `AUTO_BID`, bắt lỗi), End-to-End `AuctionServer` & Realtime Broadcast, giữ nguyên `requestId` khi nhận action không hỗ trợ và xử lý timeout/ERROR sạch từ server cũ. |
 | [`AuctionRoomServiceTest`](src/test/java/com/auction/client/AuctionRoomServiceTest.java) | 4 | Kết nối phòng đấu giá trực tiếp, đồng bộ `WATCH_AUCTION`, gửi `PLACE_BID` và nhận `BID_UPDATE` / `STATUS_UPDATE` thời gian thực. |
-| [`SocketNetworkAndAlgorithmTest`](src/test/java/com/auction/server/SocketNetworkAndAlgorithmTest.java) | 3 | Serialize/Deserialize JSON 1 dòng, điều phối `ClientHandler` (`LOGIN`, `PLACE_BID`, `AUTO_BID`, bắt lỗi), End-to-End `AuctionServer` & Realtime Broadcast. |
 | [`AuctionListServiceTest`](src/test/java/com/auction/client/AuctionListServiceTest.java) | 3 | Tải danh sách phiên từ `AuctionServer` thật, xử lý danh sách rỗng và thử lại sau lỗi kết nối. |
 | [`SkinCatalogTest`](src/test/java/com/auction/client/SkinCatalogTest.java) | 3 | Nạp `skin-catalog.json`, tìm kiếm theo tên/nhóm và kiểm tra đường dẫn ảnh tài nguyên. |
 | [`AuctionRoomCountdownTest`](src/test/java/com/auction/client/AuctionRoomCountdownTest.java) | 2 | Tính toán thời gian đếm ngược chính xác theo `AuctionRoomSnapshot`. |
 
-Chạy toàn bộ **53 Unit/Integration Test** bằng Maven:
+Chạy toàn bộ **59 Unit/Integration Test** bằng Maven:
 
 ```bash
 mvn -B clean test

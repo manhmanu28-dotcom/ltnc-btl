@@ -6,9 +6,12 @@ import com.auction.client.controller.AuctionDemoController;
 import com.auction.client.model.AuthenticatedSession;
 import com.auction.client.service.AccountClientService;
 import com.auction.client.service.ConnectionPreferences;
+import com.auction.client.ui.AdminDashboardDialog;
 import com.auction.client.ui.AuctionTheme;
+import com.auction.client.ui.EmbeddedView;
 import com.auction.client.ui.NotificationDialog;
 import com.auction.client.ui.ProfileDialog;
+import com.auction.client.ui.SellerProfileDialog;
 import com.auction.client.ui.StartupIntro;
 import com.auction.client.ui.WalletDialog;
 import com.auction.server.network.ServerEndpoint;
@@ -53,6 +56,7 @@ public class ClientApplication extends Application {
     private Timeline introExit;
     private AuthenticatedSession activeSession;
     private Consumer<SocketResponse> notificationListener;
+    private EmbeddedView activeEmbeddedPage;
 
     @Override
     public void start(Stage stage) {
@@ -191,6 +195,7 @@ public class ClientApplication extends Application {
 
     private void showAuctions(AuthenticatedSession session) {
         detachNotificationListener();
+        disposeActiveEmbeddedPage();
         this.activeSession = session;
         stage.setTitle("BIDION · Sàn đấu giá");
         this.initialEndpoint = new ServerEndpoint(session.host(), session.port());
@@ -199,6 +204,62 @@ public class ClientApplication extends Application {
 
         AtomicReference<AuthenticatedSession> sessionRef = new AtomicReference<>(session);
         AtomicInteger unreadRef = new AtomicInteger(0);
+
+        BorderPane root = new BorderPane();
+
+        // Thanh thông báo cảnh báo / lỗi nổi ngay bên trong cửa sổ chính (không bật popup OS mới)
+        Label inlineBannerText = new Label("");
+        inlineBannerText.setWrapText(true);
+        HBox.setHgrow(inlineBannerText, Priority.ALWAYS);
+        Button inlineBannerClose = new Button("✕");
+        inlineBannerClose.getStyleClass().add("ghost-button");
+        HBox inlineBanner = new HBox(10, inlineBannerText, inlineBannerClose);
+        inlineBanner.setAlignment(Pos.CENTER_LEFT);
+        inlineBanner.getStyleClass().add("warning-pill");
+        inlineBanner.setVisible(false);
+        inlineBanner.setManaged(false);
+        inlineBannerClose.setOnAction(e -> {
+            inlineBanner.setVisible(false);
+            inlineBanner.setManaged(false);
+        });
+        Consumer<String> showInlineWarningBanner = text -> {
+            inlineBannerText.setText(text);
+            inlineBanner.setVisible(true);
+            inlineBanner.setManaged(true);
+        };
+
+        Runnable showMarketplace = () -> {
+            disposeActiveEmbeddedPage();
+            if (controller != null) {
+                controller.returnToMarketplace();
+                root.setCenter(controller.getView());
+            }
+            stage.setTitle("BIDION · Sàn đấu giá");
+        };
+
+        java.util.function.BiConsumer<String, EmbeddedView> showEmbeddedPage = (pageTitle, page) -> {
+            disposeActiveEmbeddedPage();
+            activeEmbeddedPage = page;
+            root.setCenter(page.node());
+            stage.setTitle(pageTitle);
+        };
+
+        Consumer<String> openAuctionInPlace = auctionId -> {
+            disposeActiveEmbeddedPage();
+            if (controller != null) {
+                root.setCenter(controller.getView());
+                controller.openAuctionById(auctionId);
+            }
+        };
+
+        Consumer<String> openSellerInPlace = sellerId -> showEmbeddedPage.accept(
+                "BIDION · Hồ sơ Người bán",
+                SellerProfileDialog.createEmbeddedView(
+                        accountService,
+                        sellerId,
+                        openAuctionInPlace,
+                        showMarketplace));
+        controller.setOnOpenSellerProfile(openSellerInPlace);
 
         Button notifButton = new Button("Thông báo");
         notifButton.getStyleClass().add("notif-button");
@@ -210,34 +271,56 @@ public class ClientApplication extends Application {
                 notifButton.getStyleClass().add("notif-button-alert");
             }
         };
-        notifButton.setOnAction(event -> NotificationDialog.show(
-                stage,
-                accountService,
-                count -> Platform.runLater(() -> {
-                    unreadRef.set(Math.max(0, count));
-                    refreshNotifBadge.run();
-                }),
-                auctionId -> {
-                    if (controller != null) {
-                        controller.openAuctionById(auctionId);
-                    }
-                }));
+        notifButton.setOnAction(event -> showEmbeddedPage.accept(
+                "BIDION · Thông báo",
+                NotificationDialog.createEmbeddedView(
+                        accountService,
+                        count -> Platform.runLater(() -> {
+                            unreadRef.set(Math.max(0, count));
+                            refreshNotifBadge.run();
+                        }),
+                        openAuctionInPlace,
+                        showMarketplace)));
+
+        boolean initialAdmin = session.isAdminAccount();
+
+        Runnable openAdminConsole = () -> showEmbeddedPage.accept(
+                "BIDION · Quản trị Admin",
+                AdminDashboardDialog.createEmbeddedView(
+                        accountService,
+                        () -> {
+                            if (controller != null) {
+                                controller.refreshAuctions();
+                            }
+                        },
+                        showMarketplace));
+
+        Button adminConsoleButton = new Button("Quản trị Admin");
+        adminConsoleButton.getStyleClass().add("admin-nav-button");
+        adminConsoleButton.setVisible(initialAdmin);
+        adminConsoleButton.setManaged(initialAdmin);
+        adminConsoleButton.setOnAction(event -> openAdminConsole.run());
 
         Button walletButton = new Button("Nạp / Rút tiền");
         walletButton.getStyleClass().add("wallet-chip");
+        walletButton.setVisible(!initialAdmin);
+        walletButton.setManaged(!initialAdmin);
         Consumer<Double> updateWalletLabel = bal -> Platform.runLater(() ->
                 walletButton.setText("Ví: " + WalletDialog.formatVnd(bal) + " · Nạp/Rút"));
-        walletButton.setOnAction(event -> WalletDialog.show(stage, accountService, updateWalletLabel));
+        Runnable openWalletView = () -> showEmbeddedPage.accept(
+                "BIDION · Ví tiền (Nạp / Rút)",
+                WalletDialog.createEmbeddedView(accountService, updateWalletLabel, showMarketplace));
+        walletButton.setOnAction(event -> openWalletView.run());
 
         // === Ô TÀI KHOẢN GỘP DROPDOWN CÓ MŨI TÊN CHỈ XUỐNG (▾) ===
         Label avatarChip = new Label(session.username().substring(0, 1).toUpperCase());
         avatarChip.getStyleClass().addAll("account-avatar",
-                session.isSellerAccount() ? "avatar-seller" : "avatar-bidder");
+                initialAdmin ? "avatar-admin" : (session.isSellerAccount() ? "avatar-seller" : "avatar-bidder"));
         Label nameChip = new Label(session.username());
         nameChip.getStyleClass().add("account-username");
-        Label roleChip = new Label(session.isSellerAccount() ? "Seller" : "Bidder");
+        Label roleChip = new Label(initialAdmin ? "Admin" : (session.isSellerAccount() ? "Seller" : "Bidder"));
         roleChip.getStyleClass().addAll("role-tag",
-                session.isSellerAccount() ? "role-tag-seller" : "role-tag-bidder");
+                initialAdmin ? "role-tag-admin" : (session.isSellerAccount() ? "role-tag-seller" : "role-tag-bidder"));
 
         HBox accountGraphic = new HBox(8, avatarChip, nameChip, roleChip);
         accountGraphic.setAlignment(Pos.CENTER_LEFT);
@@ -245,6 +328,7 @@ public class ClientApplication extends Application {
         MenuItem profileMenuItem = new MenuItem("Hồ sơ cá nhân");
         MenuItem quickSwitchRoleItem = new MenuItem();
         MenuItem walletMenuItem = new MenuItem("Ví tiền (Nạp / Rút)");
+        MenuItem adminMenuItem = new MenuItem("Bảng điều khiển Admin");
         MenuItem logoutMenuItem = new MenuItem("Đăng xuất");
         logoutMenuItem.getStyleClass().add("menu-item-danger");
 
@@ -252,13 +336,15 @@ public class ClientApplication extends Application {
             AuthenticatedSession updated = sessionRef.get().withRole(newRole);
             sessionRef.set(updated);
             activeSession = updated;
+            boolean isAdmin = updated.isAdminAccount();
             boolean isSeller = updated.isSellerAccount();
-            avatarChip.getStyleClass().removeAll("avatar-bidder", "avatar-seller");
-            avatarChip.getStyleClass().add(isSeller ? "avatar-seller" : "avatar-bidder");
-            roleChip.setText(isSeller ? "Seller" : "Bidder");
-            roleChip.getStyleClass().removeAll("role-tag-bidder", "role-tag-seller");
-            roleChip.getStyleClass().add(isSeller ? "role-tag-seller" : "role-tag-bidder");
-            profileMenuItem.setText(isSeller ? "Hồ sơ Gian hàng (Seller)" : "Hồ sơ Người đấu giá (Bidder)");
+            avatarChip.getStyleClass().removeAll("avatar-bidder", "avatar-seller", "avatar-admin");
+            avatarChip.getStyleClass().add(isAdmin ? "avatar-admin" : (isSeller ? "avatar-seller" : "avatar-bidder"));
+            roleChip.setText(isAdmin ? "Admin" : (isSeller ? "Seller" : "Bidder"));
+            roleChip.getStyleClass().removeAll("role-tag-bidder", "role-tag-seller", "role-tag-admin");
+            roleChip.getStyleClass().add(isAdmin ? "role-tag-admin" : (isSeller ? "role-tag-seller" : "role-tag-bidder"));
+            profileMenuItem.setText(isAdmin ? "Hồ sơ Quản trị viên"
+                    : (isSeller ? "Hồ sơ Gian hàng (Seller)" : "Hồ sơ Người đấu giá (Bidder)"));
             quickSwitchRoleItem.setText(isSeller
                     ? "Chuyển sang Người đấu giá (Bidder)"
                     : "Chuyển sang Người bán (Seller)");
@@ -268,16 +354,16 @@ public class ClientApplication extends Application {
         });
         applyRoleToUi.accept(session.role());
 
-        profileMenuItem.setOnAction(event -> ProfileDialog.show(
-                stage,
-                accountService,
-                applyRoleToUi,
-                updateWalletLabel,
-                auctionId -> {
-                    if (controller != null) {
-                        controller.openAuctionById(auctionId);
-                    }
-                }));
+        adminMenuItem.setOnAction(event -> openAdminConsole.run());
+
+        profileMenuItem.setOnAction(event -> showEmbeddedPage.accept(
+                "BIDION · Hồ sơ tài khoản",
+                ProfileDialog.createEmbeddedView(
+                        accountService,
+                        applyRoleToUi,
+                        updateWalletLabel,
+                        openAuctionInPlace,
+                        showMarketplace)));
 
         quickSwitchRoleItem.setOnAction(event -> {
             AuthenticatedSession cur = sessionRef.get();
@@ -297,12 +383,7 @@ public class ClientApplication extends Application {
                 } catch (Exception ex) {
                     Platform.runLater(() -> {
                         quickSwitchRoleItem.setDisable(false);
-                        Alert alert = new Alert(Alert.AlertType.WARNING, ex.getMessage());
-                        alert.setTitle("Chưa thể chuyển vai trò");
-                        alert.setHeaderText(null);
-                        alert.initOwner(stage);
-                        AuctionTheme.apply(alert.getDialogPane());
-                        alert.showAndWait();
+                        showInlineWarningBanner.accept("Chưa thể chuyển vai trò: " + ex.getMessage());
                     });
                 }
             }, "Auction-Quick-Role-Switch");
@@ -310,10 +391,11 @@ public class ClientApplication extends Application {
             switchThread.start();
         });
 
-        walletMenuItem.setOnAction(event -> WalletDialog.show(stage, accountService, updateWalletLabel));
+        walletMenuItem.setOnAction(event -> openWalletView.run());
 
-        logoutMenuItem.setOnAction(event -> {
+        Runnable performLogout = () -> {
             detachNotificationListener();
+            disposeActiveEmbeddedPage();
             activeSession = null;
             if (controller != null) {
                 controller.close();
@@ -323,24 +405,37 @@ public class ClientApplication extends Application {
                 authentication.close();
             }
             showLogin();
-        });
+        };
+        logoutMenuItem.setOnAction(event -> performLogout.run());
 
-        MenuButton accountMenu = new MenuButton("", accountGraphic,
-                profileMenuItem, quickSwitchRoleItem, walletMenuItem,
-                new SeparatorMenuItem(), logoutMenuItem);
+        MenuButton accountMenu = initialAdmin
+                ? new MenuButton("", accountGraphic, adminMenuItem, profileMenuItem, new SeparatorMenuItem(), logoutMenuItem)
+                : new MenuButton("", accountGraphic, profileMenuItem, quickSwitchRoleItem, walletMenuItem, new SeparatorMenuItem(), logoutMenuItem);
         accountMenu.getStyleClass().add("account-menu-button");
 
-        // Lắng nghe thông báo Realtime (khi Seller đang theo dõi đăng bán sản phẩm mới)
+        // Lắng nghe thông báo Realtime ngay trong cùng cửa sổ chính
         notificationListener = response -> {
             if (response != null && response.getAction() == ActionType.NOTIFY_UPDATE) {
+                String eventType = response.getData().get("eventType") != null
+                        ? String.valueOf(response.getData().get("eventType")) : "";
                 Object unreadObj = response.getData().get("unreadCount");
                 int nextUnread = (unreadObj instanceof Number n) ? n.intValue() : unreadRef.incrementAndGet();
                 String msg = response.getMessage();
                 Platform.runLater(() -> {
+                    if ("ACCOUNT_DELETED".equals(eventType)) {
+                        performLogout.run();
+                        if (authentication != null && msg != null) {
+                            authentication.showExternalNotice(msg);
+                        }
+                        return;
+                    }
                     unreadRef.set(Math.max(0, nextUnread));
                     refreshNotifBadge.run();
                     if (controller != null && msg != null) {
                         controller.showNotificationBanner(msg);
+                    }
+                    if ("ADMIN_WARNING".equals(eventType) && msg != null) {
+                        showInlineWarningBanner.accept("⚠ " + msg);
                     }
                 });
             }
@@ -364,21 +459,37 @@ public class ClientApplication extends Application {
         bootstrapThread.setDaemon(true);
         bootstrapThread.start();
 
+        Button marketHomeBtn = new Button("Sàn đấu giá");
+        marketHomeBtn.getStyleClass().add("ghost-button");
+        marketHomeBtn.setOnAction(event -> showMarketplace.run());
+        HBox brandBox = AuctionTheme.brand();
+        brandBox.setStyle("-fx-cursor: hand;");
+        brandBox.setOnMouseClicked(event -> showMarketplace.run());
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox navigation = new HBox(10, AuctionTheme.brand(),
-                AuctionTheme.label("Sàn đấu giá", "nav-caption"), spacer,
-                AuctionTheme.themeToggle(), notifButton, walletButton, accountMenu);
+        HBox navigation = new HBox(10, brandBox, marketHomeBtn, spacer,
+                AuctionTheme.themeToggle(), adminConsoleButton, notifButton, walletButton, accountMenu);
         navigation.setAlignment(Pos.CENTER_LEFT);
         navigation.getStyleClass().add("navbar");
         HBox accountBar = new HBox(navigation);
         HBox.setHgrow(navigation, Priority.ALWAYS);
         accountBar.getStyleClass().add("account-bar");
-        BorderPane root = new BorderPane();
-        root.setTop(accountBar);
+
+        javafx.scene.layout.VBox topStack = new javafx.scene.layout.VBox(6, accountBar, inlineBanner);
+        javafx.scene.layout.VBox.setMargin(inlineBanner, new javafx.geometry.Insets(0, 18, 0, 18));
+
+        root.setTop(topStack);
         root.setCenter(controller.getView());
         AuctionTheme.apply(root);
         stage.getScene().setRoot(root);
+    }
+
+    private void disposeActiveEmbeddedPage() {
+        if (activeEmbeddedPage != null) {
+            activeEmbeddedPage.dispose();
+            activeEmbeddedPage = null;
+        }
     }
 
     private void detachNotificationListener() {
@@ -391,6 +502,7 @@ public class ClientApplication extends Application {
     @Override
     public void stop() {
         detachNotificationListener();
+        disposeActiveEmbeddedPage();
         if (intro != null) intro.close();
         if (introExit != null) introExit.stop();
         if (demo != null) {

@@ -7,6 +7,7 @@ import com.auction.client.model.AuthenticatedSession;
 import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AuctionListService;
 import com.auction.client.service.SkinCatalog;
+import com.auction.client.ui.EmbeddedView;
 import com.auction.client.ui.SellerProfileDialog;
 import com.auction.client.ui.SkinPicker;
 import com.auction.client.ui.SkinPromoBanner;
@@ -98,6 +99,8 @@ public class AuctionListController implements AutoCloseable {
     private final Map<String, AuctionListService.SellerMeta> sellerByAuction = new java.util.concurrent.ConcurrentHashMap<>();
     private AuthenticatedSession session;
     private AuctionRoomController roomController;
+    private EmbeddedView activeInlineView;
+    private Consumer<String> externalSellerNavigator;
     private String activeRoomAuctionId;
     private String activeRoomTitle;
     private double savedMarketplaceScroll;
@@ -138,11 +141,42 @@ public class AuctionListController implements AutoCloseable {
             return;
         }
         boolean isSeller = session.isSellerAccount();
+        boolean isAdmin = session.isAdminAccount();
         createAuctionButton.setVisible(isSeller);
         createAuctionButton.setManaged(isSeller);
-        subtitleLabel.setText(isSeller
-                ? "Chế độ Người bán: đăng sản phẩm mới lên sàn và theo dõi diễn biến các phiên."
-                : "Khám phá những món đồ có câu chuyện. Chọn phiên để tham gia đặt giá hoặc theo dõi người bán.");
+        if (isAdmin) {
+            subtitleLabel.setText("Chế độ Quản trị viên (Admin): duyệt hàng đợi sản phẩm, gửi cảnh báo 7 ngày và quản lý tài khoản.");
+        } else {
+            subtitleLabel.setText(isSeller
+                    ? "Chế độ Người bán: gửi sản phẩm vào hàng đợi chờ Admin duyệt và theo dõi diễn biến các phiên."
+                    : "Khám phá những món đồ có câu chuyện. Chọn phiên để tham gia đặt giá hoặc theo dõi người bán.");
+        }
+    }
+
+    public void refreshAuctions() {
+        loadAuctions();
+    }
+
+    public void setOnOpenSellerProfile(Consumer<String> navigator) {
+        this.externalSellerNavigator = navigator;
+    }
+
+    public void returnToMarketplace() {
+        if (activeInlineView != null) {
+            activeInlineView.dispose();
+            activeInlineView = null;
+        }
+        if (roomController != null) {
+            roomController.close();
+            roomController = null;
+        }
+        activeRoomAuctionId = null;
+        activeRoomTitle = null;
+        view.setCenter(products);
+        if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
+            primaryStage.setTitle("BIDION · Sàn đấu giá");
+        }
+        restoreMarketplaceScroll(savedMarketplaceScroll);
     }
 
     public void showNotificationBanner(String text) {
@@ -503,6 +537,29 @@ public class AuctionListController implements AutoCloseable {
                     && action != ActionType.NOTIFY_UPDATE) {
                 return;
             }
+            String eventType = String.valueOf(response.getData().get("eventType"));
+            if ("AUCTION_DELETED".equals(eventType)) {
+                String deletedId = response.getAuctionId() != null
+                        ? response.getAuctionId()
+                        : String.valueOf(response.getData().get("auctionId"));
+                String serverMessage = response.getMessage();
+                Platform.runLater(() -> {
+                    if (closed || deletedId == null || deletedId.isBlank()) {
+                        return;
+                    }
+                    auctions.removeIf(a -> deletedId.equals(a.auctionId()));
+                    sellerByAuction.remove(deletedId);
+                    updateSummaryCounters();
+                    updateEmptyState();
+                    if (deletedId.equals(activeRoomAuctionId)) {
+                        returnToMarketplace();
+                    }
+                    if (serverMessage != null) {
+                        connectionLabel.setText(serverMessage);
+                    }
+                });
+                return;
+            }
             Object auctionObj = response.getData().get("auction");
             if (!(auctionObj instanceof Map<?, ?> auctionMap)) {
                 return;
@@ -515,7 +572,6 @@ public class AuctionListController implements AutoCloseable {
             if (meta != null) {
                 sellerByAuction.put(updated.auctionId(), meta);
             }
-            String eventType = String.valueOf(response.getData().get("eventType"));
             String serverMessage = response.getMessage();
             Platform.runLater(() -> {
                 if (closed) {
@@ -596,6 +652,10 @@ public class AuctionListController implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        if (activeInlineView != null) {
+            activeInlineView.dispose();
+            activeInlineView = null;
+        }
         if (roomController != null) {
             roomController.close();
             roomController = null;
@@ -613,14 +673,23 @@ public class AuctionListController implements AutoCloseable {
     }
 
     public void openSellerProfile(String sellerId) {
-        if (session == null || previewMode || sellerId == null || sellerId.isBlank() || view.getScene() == null) {
+        if (session == null || previewMode || sellerId == null || sellerId.isBlank()) {
             return;
         }
-        SellerProfileDialog.show(
-                view.getScene().getWindow(),
+        if (externalSellerNavigator != null) {
+            externalSellerNavigator.accept(sellerId);
+            return;
+        }
+        savedMarketplaceScroll = captureMarketplaceScroll();
+        if (activeInlineView != null) {
+            activeInlineView.dispose();
+        }
+        activeInlineView = SellerProfileDialog.createEmbeddedView(
                 new AccountClientService(session.client()),
                 sellerId,
-                this::openAuctionById);
+                this::openAuctionById,
+                this::returnToMarketplace);
+        view.setCenter(activeInlineView.node());
     }
 
     public void openAuctionById(String auctionId) {
@@ -637,6 +706,10 @@ public class AuctionListController implements AutoCloseable {
 
     /** Mở phòng đấu giá trực tiếp ngay trong cửa sổ chính (không tạo cửa sổ mới, không tràn màn hình). */
     private void openEmbeddedRoom(String auctionId, String itemTitle) {
+        if (activeInlineView != null) {
+            activeInlineView.dispose();
+            activeInlineView = null;
+        }
         if (roomController == null) {
             savedMarketplaceScroll = captureMarketplaceScroll();
         } else {
@@ -645,7 +718,8 @@ public class AuctionListController implements AutoCloseable {
         }
         activeRoomAuctionId = auctionId;
         activeRoomTitle = itemTitle;
-        roomController = new AuctionRoomController(session, auctionId, this::closeEmbeddedRoom, this::openAuctionById);
+        roomController = new AuctionRoomController(
+                session, auctionId, this::closeEmbeddedRoom, this::openAuctionById, this::openSellerProfile);
         view.setCenter(roomController.getView());
         if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
             primaryStage.setTitle("BIDION · " + itemTitle);
@@ -654,17 +728,7 @@ public class AuctionListController implements AutoCloseable {
     }
 
     private void closeEmbeddedRoom() {
-        if (roomController != null) {
-            roomController.close();
-            roomController = null;
-        }
-        activeRoomAuctionId = null;
-        activeRoomTitle = null;
-        view.setCenter(products);
-        if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
-            primaryStage.setTitle("BIDION · Sàn đấu giá");
-        }
-        restoreMarketplaceScroll(savedMarketplaceScroll);
+        returnToMarketplace();
         if (!closed) {
             loadAuctions();
         }
@@ -693,25 +757,17 @@ public class AuctionListController implements AutoCloseable {
         preview.showAndWait();
     }
 
+    /** Mở trang đăng bán sản phẩm trực tiếp trong cửa sổ chính (không bật cửa sổ Dialog mới). */
     private void showCreateAuctionDialog() {
         if (session == null && !previewMode) {
-            Alert alert = new Alert(Alert.AlertType.WARNING, "Vui lòng đăng nhập để đăng bán sản phẩm.");
-            AuctionTheme.apply(alert.getDialogPane());
-            alert.initOwner(view.getScene().getWindow());
-            alert.showAndWait();
+            connectionLabel.setText("Vui lòng đăng nhập để đăng bán sản phẩm.");
             return;
         }
-
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle(previewMode ? "Xem thử đăng bán skin" : "Đăng bán skin");
-        dialog.setHeaderText("Chọn danh mục, chọn skin rồi nhập thông tin đăng bán.");
-        dialog.setResizable(true);
-        dialog.getDialogPane().setPrefWidth(940);
-        dialog.initOwner(view.getScene().getWindow());
-        AuctionTheme.apply(dialog.getDialogPane());
-
-        ButtonType submitType = new ButtonType(previewMode ? "Hoàn tất bản xem" : "Tạo phiên đấu giá", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(submitType, ButtonType.CANCEL);
+        savedMarketplaceScroll = captureMarketplaceScroll();
+        if (activeInlineView != null) {
+            activeInlineView.dispose();
+            activeInlineView = null;
+        }
 
         TextField titleField = new TextField();
         titleField.setId("auction-skin-title");
@@ -731,11 +787,9 @@ public class AuctionListController implements AutoCloseable {
                 "Field-Tested (FT) · Đã qua sử dụng · 0.15 – 0.38",
                 "Well-Worn (WW) · Hao mòn nhiều · 0.38 – 0.45",
                 "Battle-Scarred (BS) · Hao mòn nặng · 0.45 – 1.00");
-        dialog.getDialogPane().lookupButton(submitType).disableProperty().bind(
-                picker.selectedSkinProperty().isNull().or(wearField.valueProperty().isNull()));
 
         TextField priceField = new TextField();
-        priceField.setPromptText("Ví dụ: 12,000 VNĐ");
+        priceField.setPromptText("Ví dụ: 5,000,000 VNĐ");
         attachVndFormatter(priceField);
 
         TextField incrementField = new TextField("500,000 VNĐ");
@@ -746,7 +800,7 @@ public class AuctionListController implements AutoCloseable {
         GridPane grid = new GridPane();
         grid.setHgap(12);
         grid.setVgap(10);
-        grid.setPadding(new Insets(16, 16, 8, 16));
+        grid.setPadding(new Insets(10, 0, 6, 0));
         grid.addRow(0, new Label("Tên sản phẩm:"), titleField);
         grid.addRow(1, new Label("Độ hao mòn:"), wearField);
         grid.addRow(2, new Label("Giá khởi điểm (VNĐ):"), priceField);
@@ -755,23 +809,24 @@ public class AuctionListController implements AutoCloseable {
         GridPane.setHgrow(titleField, Priority.ALWAYS);
         GridPane.setHgrow(wearField, Priority.ALWAYS);
 
-        Label source = AuctionTheme.label("Danh mục gồm " + SkinCatalog.all().size()
-                + " skin · Ảnh tham khảo: CSGOSKINS.GG", "form-hint");
-        source.setWrapText(true);
-        VBox form = new VBox(16, picker, source, grid);
-        ScrollPane content = new ScrollPane(form);
-        content.setFitToWidth(true);
-        content.setPrefViewportHeight(590);
-        content.getStyleClass().add("auth-scroll");
-        dialog.getDialogPane().setContent(content);
+        Label formFeedback = new Label("Sản phẩm đăng bán sẽ được chuyển vào hàng đợi chờ Admin xác nhận trước khi hiển thị lên sàn.");
+        formFeedback.getStyleClass().add("form-hint");
+        formFeedback.setWrapText(true);
 
-        dialog.showAndWait().ifPresent(result -> {
-            if (result != submitType) {
-                return;
-            }
+        Button submitBtn = new Button(previewMode ? "Hoàn tất bản xem" : "Gửi duyệt đăng bán  →");
+        submitBtn.getStyleClass().add("primary-button");
+        submitBtn.disableProperty().bind(
+                picker.selectedSkinProperty().isNull().or(wearField.valueProperty().isNull()));
+
+        Button cancelBtn = new Button("Hủy");
+        cancelBtn.getStyleClass().add("ghost-button");
+        cancelBtn.setOnAction(e -> returnToMarketplace());
+
+        submitBtn.setOnAction(e -> {
             if (previewMode) {
                 connectionLabel.setText("Đã chọn " + picker.getSelectedSkin().name()
                         + " · " + wearField.getValue() + " trong bản xem. Đăng nhập để đăng bán thật.");
+                returnToMarketplace();
                 return;
             }
             try {
@@ -779,19 +834,20 @@ public class AuctionListController implements AutoCloseable {
                 var skin = picker.getSelectedSkin();
                 String desc = "Skin CS2 · " + skin.group() + " / " + skin.weapon()
                         + "\nĐộ hao mòn: " + wearField.getValue();
-                // Existing server supports ART, ELECTRONICS and VEHICLE. Keep the
-                // skin subgroup in the description until a dedicated server type is added.
                 String category = "ART";
                 double startingPrice = parseVndCurrency(priceField.getText());
                 double minIncrement = parseVndCurrency(incrementField.getText());
                 int duration = Integer.parseInt(durationField.getText().trim());
 
                 if (title.isEmpty() || startingPrice <= 0 || minIncrement <= 0 || duration <= 0) {
-                    throw new IllegalArgumentException("Thông tin sản phẩm hoặc giá không hợp lệ.");
+                    throw new IllegalArgumentException("Vui lòng nhập đầy đủ tên sản phẩm và các giá trị số hợp lệ (> 0).");
                 }
 
-                setLoading(true);
-                connectionLabel.setText("Đang tạo phiên đấu giá mới…");
+                submitBtn.disableProperty().unbind();
+                submitBtn.setDisable(true);
+                formFeedback.getStyleClass().removeAll("message-error", "message-success");
+                formFeedback.setText("Đang gửi sản phẩm vào hàng đợi chờ Admin duyệt…");
+
                 Task<Void> createTask = new Task<>() {
                     @Override
                     protected Void call() throws Exception {
@@ -800,24 +856,53 @@ public class AuctionListController implements AutoCloseable {
                         return null;
                     }
                 };
-                createTask.setOnSucceeded(e -> {
-                    setLoading(false);
-                    connectionLabel.setText("Đã tạo phiên đấu giá thành công: " + title);
+                createTask.setOnSucceeded(ev -> {
+                    returnToMarketplace();
+                    connectionLabel.setText("✓ Đã gửi \"" + title
+                            + "\" vào hàng đợi kiểm duyệt. Vui lòng chờ Admin xác nhận trước khi hiển thị lên sàn!");
                     loadAuctions();
                 });
-                createTask.setOnFailed(e -> {
-                    setLoading(false);
-                    connectionLabel.setText("Tạo phiên thất bại: " + createTask.getException().getMessage());
+                createTask.setOnFailed(ev -> {
+                    submitBtn.setDisable(false);
+                    submitBtn.disableProperty().bind(
+                            picker.selectedSkinProperty().isNull().or(wearField.valueProperty().isNull()));
+                    formFeedback.getStyleClass().removeAll("message-error", "message-success");
+                    formFeedback.getStyleClass().add("message-error");
+                    formFeedback.setText("Gửi duyệt thất bại: " + createTask.getException().getMessage());
                 });
                 networkExecutor.execute(createTask);
             } catch (Exception ex) {
-                Alert error = new Alert(Alert.AlertType.ERROR,
-                        "Vui lòng nhập đầy đủ tên sản phẩm và các giá trị số hợp lệ (> 0).");
-                AuctionTheme.apply(error.getDialogPane());
-                error.initOwner(view.getScene().getWindow());
-                error.showAndWait();
+                formFeedback.getStyleClass().removeAll("message-error", "message-success");
+                formFeedback.getStyleClass().add("message-error");
+                formFeedback.setText(ex.getMessage() != null ? ex.getMessage()
+                        : "Vui lòng nhập đầy đủ tên sản phẩm và các giá trị số hợp lệ (> 0).");
             }
         });
+
+        HBox actions = new HBox(10, cancelBtn, submitBtn);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+
+        Label source = AuctionTheme.label("Danh mục gồm " + SkinCatalog.all().size()
+                + " skin · Ảnh tham khảo: CSGOSKINS.GG", "form-hint");
+        source.setWrapText(true);
+
+        VBox card = new VBox(14,
+                EmbeddedView.backHeader("← Quay lại sàn đấu giá", this::returnToMarketplace),
+                AuctionTheme.label("ĐĂNG BÁN SẢN PHẨM", "eyebrow"),
+                AuctionTheme.label(previewMode ? "Xem thử đăng bán skin" : "Gửi đơn đăng bán skin mới", "card-title"),
+                picker,
+                source,
+                grid,
+                formFeedback,
+                actions);
+        card.setPadding(new Insets(22));
+        card.getStyleClass().add("auth-card");
+
+        activeInlineView = new EmbeddedView(EmbeddedView.wrapCenteredPage(card, 980), null);
+        view.setCenter(activeInlineView.node());
+        if (view.getScene() != null && view.getScene().getWindow() instanceof javafx.stage.Stage primaryStage) {
+            primaryStage.setTitle("BIDION · Đăng bán sản phẩm");
+        }
     }
 
     private String statusText(String status) {

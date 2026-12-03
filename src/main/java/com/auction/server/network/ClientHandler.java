@@ -4,8 +4,10 @@ import com.auction.server.dao.AuctionDAO;
 import com.auction.server.dao.FollowDAO;
 import com.auction.server.dao.ItemDAO;
 import com.auction.server.dao.NotificationDAO;
+import com.auction.server.dao.PendingAuctionDAO;
 import com.auction.server.dao.UserDAO;
 import com.auction.server.dao.WalletDAO;
+import com.auction.server.dao.WarningDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.exception.AuctionException;
 import com.auction.server.model.auction.Auction;
@@ -34,6 +36,7 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -240,6 +243,30 @@ public class ClientHandler implements Runnable, Closeable {
 
             case CANCEL_AUCTION:
                 return handleCancelAuction(request);
+
+            case ADMIN_GET_PENDING_AUCTIONS:
+                return handleAdminGetPendingAuctions(request);
+
+            case ADMIN_APPROVE_AUCTION:
+                return handleAdminApproveAuction(request);
+
+            case ADMIN_REJECT_AUCTION:
+                return handleAdminRejectAuction(request);
+
+            case ADMIN_GET_USERS:
+                return handleAdminGetUsers(request);
+
+            case ADMIN_WARN_USER:
+                return handleAdminWarnUser(request);
+
+            case ADMIN_CLEAR_WARNINGS:
+                return handleAdminClearWarnings(request);
+
+            case ADMIN_DELETE_USER:
+                return handleAdminDeleteUser(request);
+
+            case ADMIN_DELETE_AUCTION:
+                return handleAdminDeleteAuction(request);
 
             default:
                 return SocketResponse.error(request, "Chức năng chưa được hỗ trợ: " + action);
@@ -822,10 +849,6 @@ public class ClientHandler implements Runnable, Closeable {
                 ? ItemFactory.ItemType.valueOf(categoryStr.trim().toUpperCase())
                 : ItemFactory.ItemType.ELECTRONICS;
 
-        String itemId = request.getPayloadString("itemId");
-        if (itemId == null || itemId.isEmpty()) {
-            itemId = "ITEM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        }
         String title = request.getPayloadString("title");
         if (title == null || title.isEmpty()) {
             throw new IllegalArgumentException("Tên sản phẩm đấu giá (title) không được để trống!");
@@ -835,31 +858,109 @@ public class ClientHandler implements Runnable, Closeable {
             description = "";
         }
         double startingPrice = request.getRequiredPayloadDouble("startingPrice");
+        if (!Double.isFinite(startingPrice) || startingPrice < 0) {
+            throw new IllegalArgumentException("Giá khởi điểm không hợp lệ.");
+        }
         double minIncrement = request.getPayloadDouble("minIncrement", Math.max(10_000.0, startingPrice * 0.05));
+        if (!Double.isFinite(minIncrement) || minIncrement <= 0) {
+            throw new IllegalArgumentException("Bước giá tối thiểu phải lớn hơn 0.");
+        }
+        int durationMinutes = Math.max(1, request.getPayloadInt("durationMinutes", 60));
 
-        Item item = ItemFactory.createItem(itemType, itemId, title, description, startingPrice, request.getPayload());
+        // Kiểm tra tạo Item hợp lệ ngay trước khi đưa vào hàng đợi duyệt
+        ItemFactory.createItem(itemType, "CHK-" + UUID.randomUUID().toString().substring(0, 8),
+                title, description, startingPrice, request.getPayload());
 
-        String auctionId = request.getAuctionId();
-        if (auctionId == null || auctionId.trim().isEmpty()) {
-            auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String sellerUsername = resolveSellerUsername(sellerId.trim(), new UserDAO(), new HashMap<>());
+        PendingAuctionDAO pendingDAO = new PendingAuctionDAO();
+        PendingAuctionDAO.PendingAuctionRecord pending = pendingDAO.enqueue(
+                sellerId.trim(),
+                sellerUsername,
+                title.trim(),
+                description,
+                itemType.name(),
+                startingPrice,
+                minIncrement,
+                durationMinutes);
+
+        // Đẩy thông báo Realtime tới Admin đang online biết có đơn chờ duyệt mới
+        SocketResponse adminPush = SocketResponse.broadcast(
+                        ActionType.NOTIFY_UPDATE,
+                        pending.id(),
+                        "Đơn đăng bán mới chờ duyệt từ @" + sellerUsername + ": \"" + pending.title() + "\"")
+                .putData("eventType", "PENDING_AUCTION_SUBMITTED")
+                .putData("pendingAuction", toPendingAuctionDto(pending));
+        broadcastManager.sendToRole("ADMIN", adminPush);
+
+        return SocketResponse.ok(request,
+                        "Sản phẩm \"" + pending.title()
+                                + "\" đã được gửi vào hàng đợi kiểm duyệt. Vui lòng chờ Admin xác nhận trước khi hiển thị lên sàn!")
+                .putData("queued", true)
+                .putData("pendingId", pending.id())
+                .putData("pendingAuction", toPendingAuctionDto(pending));
+    }
+
+    // =========================================================================
+    // QUẢN TRỊ ADMIN: HÀNG ĐỢI DUYỆT SẢN PHẨM, CẢNH BÁO 7 NGÀY & XÓA TÀI KHOẢN
+    // =========================================================================
+
+    private User requireAdminUser() {
+        User user = requireAuthenticatedUser();
+        if (!"ADMIN".equalsIgnoreCase(user.getRoleName())) {
+            throw new IllegalArgumentException("Chức năng này chỉ dành cho Quản trị viên (ADMIN).");
+        }
+        return user;
+    }
+
+    private SocketResponse handleAdminGetPendingAuctions(SocketRequest request) {
+        requireAdminUser();
+        List<PendingAuctionDAO.PendingAuctionRecord> queue = new PendingAuctionDAO().findPendingQueue();
+        List<Map<String, Object>> dtoList = new ArrayList<>(queue.size());
+        for (PendingAuctionDAO.PendingAuctionRecord rec : queue) {
+            dtoList.add(toPendingAuctionDto(rec));
+        }
+        return SocketResponse.ok(request, "Tải hàng đợi sản phẩm chờ duyệt thành công.")
+                .putData("total", dtoList.size())
+                .putData("pendingAuctions", dtoList);
+    }
+
+    private SocketResponse handleAdminApproveAuction(SocketRequest request) {
+        requireAdminUser();
+        String pendingId = request.getPayloadString("pendingId");
+        if (pendingId == null || pendingId.isBlank()) {
+            pendingId = request.getAuctionId();
+        }
+        if (pendingId == null || pendingId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã đơn chờ duyệt (pendingId).");
+        }
+        final String targetPendingId = pendingId.trim();
+
+        PendingAuctionDAO pendingDAO = new PendingAuctionDAO();
+        PendingAuctionDAO.PendingAuctionRecord pending = pendingDAO.findById(targetPendingId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn chờ duyệt: " + targetPendingId));
+        if (!"PENDING".equalsIgnoreCase(pending.status())) {
+            throw new IllegalArgumentException("Đơn chờ duyệt này đã được xử lý trước đó (" + pending.status() + ").");
+        }
+        if (!pendingDAO.markReviewed(pending.id(), "APPROVED", "Admin đã phê duyệt mở bán")) {
+            throw new IllegalStateException("Không thể cập nhật trạng thái duyệt cho đơn " + pending.id());
         }
 
-        String startTimeStr = request.getPayloadString("startTime");
-        String endTimeStr = request.getPayloadString("endTime");
-        int durationMinutes = request.getPayloadInt("durationMinutes", 60);
-
-        LocalDateTime startTime = (startTimeStr != null && !startTimeStr.isEmpty())
-                ? LocalDateTime.parse(startTimeStr)
-                : LocalDateTime.now().minusSeconds(1);
-        LocalDateTime endTime = (endTimeStr != null && !endTimeStr.isEmpty())
-                ? LocalDateTime.parse(endTimeStr)
-                : startTime.plusMinutes(Math.max(1, durationMinutes));
-
-        Auction auction = new Auction(auctionId.trim(), item, sellerId.trim(), minIncrement, startTime, endTime);
-        boolean startImmediately = !"false".equalsIgnoreCase(request.getPayloadString("startImmediately"));
-        if (startImmediately && !startTime.isAfter(LocalDateTime.now())) {
-            auction.startAuction();
+        ItemFactory.ItemType itemType;
+        try {
+            itemType = ItemFactory.ItemType.valueOf(pending.category().trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            itemType = ItemFactory.ItemType.ELECTRONICS;
         }
+        String itemId = "ITEM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        Item item = ItemFactory.createItem(itemType, itemId, pending.title(), pending.description(),
+                pending.startingPrice(), Map.of());
+
+        String auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        LocalDateTime startTime = LocalDateTime.now().minusSeconds(1);
+        LocalDateTime endTime = startTime.plusMinutes(Math.max(1, pending.durationMinutes()));
+
+        Auction auction = new Auction(auctionId, item, pending.sellerId(), pending.minIncrement(), startTime, endTime);
+        auction.startAuction();
 
         auctionManager.registerAuction(auction);
         AuctionPersistenceService.getInstance().persistCreatedAuction(auction);
@@ -868,22 +969,332 @@ public class ClientHandler implements Runnable, Closeable {
         Map<String, Object> auctionDto = JsonProtocolUtil.toAuctionDto(auction, false);
         auctionDto.put("sellerUsername", sellerUsername);
 
-        SocketResponse response = SocketResponse.ok(request, "Tạo phiên đấu giá mới thành công!")
-                .putData("auction", auctionDto);
-
-        // Thông báo cho toàn bộ Client biết có phiên đấu giá mới được mở
+        // Phát cho toàn bộ sàn biết có phiên mới được duyệt mở bán
         SocketResponse notifyNewAuction = SocketResponse.broadcast(
                         ActionType.STATUS_UPDATE,
                         auction.getId(),
-                        "Phiên đấu giá mới vừa được mở: " + item.getTitle())
+                        "Phiên đấu giá mới vừa được Admin duyệt mở bán: " + item.getTitle())
                 .putData("eventType", "AUCTION_CREATED")
                 .putData("auction", auctionDto);
         broadcastManager.broadcastToAll(notifyNewAuction.toJson());
 
-        // Gửi thông báo tức thời (Realtime + lưu CSDL) đến toàn bộ người đang theo dõi Seller này
+        // Thông báo cho chính Seller biết đơn đã được duyệt
+        NotificationDAO notificationDAO = new NotificationDAO();
+        NotificationDAO.NotificationRecord sellerNotif = notificationDAO.create(
+                pending.sellerId(),
+                AuthenticationService.DEFAULT_ADMIN_ID,
+                auction.getId(),
+                "Đơn đăng bán đã được Admin duyệt",
+                "Sản phẩm \"" + item.getTitle() + "\" của bạn đã được Admin phê duyệt và hiển thị lên sàn đấu giá.");
+        broadcastManager.sendToUser(pending.sellerId(),
+                SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, auction.getId(), sellerNotif.message())
+                        .putData("eventType", "AUCTION_APPROVED")
+                        .putData("unreadCount", notificationDAO.countUnread(pending.sellerId()))
+                        .putData("notification", toNotificationDto(sellerNotif)));
+
+        // Gửi thông báo tức thời tới tất cả người theo dõi Seller này
         notifyFollowersOfNewListing(auction, sellerUsername);
 
-        return response;
+        return SocketResponse.ok(request, "Đã phê duyệt và mở bán sản phẩm \"" + item.getTitle() + "\" lên sàn!")
+                .putData("pendingId", pending.id())
+                .putData("auction", auctionDto);
+    }
+
+    private SocketResponse handleAdminRejectAuction(SocketRequest request) {
+        requireAdminUser();
+        String pendingId = request.getPayloadString("pendingId");
+        if (pendingId == null || pendingId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã đơn chờ duyệt (pendingId).");
+        }
+        String reason = request.getPayloadString("reason");
+        if (reason == null || reason.isBlank()) {
+            reason = "Nội dung sản phẩm chưa đạt tiêu chuẩn kiểm duyệt của sàn.";
+        }
+
+        PendingAuctionDAO pendingDAO = new PendingAuctionDAO();
+        PendingAuctionDAO.PendingAuctionRecord pending = pendingDAO.findById(pendingId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn chờ duyệt: " + pendingId));
+        if (!"PENDING".equalsIgnoreCase(pending.status())) {
+            throw new IllegalArgumentException("Đơn chờ duyệt này đã được xử lý trước đó.");
+        }
+        pendingDAO.markReviewed(pending.id(), "REJECTED", reason);
+
+        NotificationDAO notificationDAO = new NotificationDAO();
+        NotificationDAO.NotificationRecord sellerNotif = notificationDAO.create(
+                pending.sellerId(),
+                AuthenticationService.DEFAULT_ADMIN_ID,
+                "",
+                "Đơn đăng bán bị Admin từ chối",
+                "Sản phẩm \"" + pending.title() + "\" không được duyệt lên sàn. Lý do: " + reason);
+        broadcastManager.sendToUser(pending.sellerId(),
+                SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", sellerNotif.message())
+                        .putData("eventType", "AUCTION_REJECTED")
+                        .putData("unreadCount", notificationDAO.countUnread(pending.sellerId()))
+                        .putData("notification", toNotificationDto(sellerNotif)));
+
+        return SocketResponse.ok(request, "Đã từ chối đơn đăng bán \"" + pending.title() + "\".")
+                .putData("pendingId", pending.id());
+    }
+
+    private SocketResponse handleAdminGetUsers(SocketRequest request) {
+        requireAdminUser();
+        UserDAO userDAO = new UserDAO();
+        WarningDAO warningDAO = new WarningDAO();
+        LocalDateTime now = LocalDateTime.now();
+        List<User> allUsers = userDAO.findAll();
+
+        List<Map<String, Object>> dtoList = new ArrayList<>();
+        for (User u : allUsers) {
+            List<WarningDAO.WarningRecord> activeWarnings = warningDAO.findActiveWarnings(u.getId(), now);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("userId", u.getId());
+            m.put("username", u.getUsername());
+            m.put("displayName", u.getDisplayName());
+            m.put("email", u.getEmail());
+            m.put("role", u.getRoleName());
+            m.put("balance", userDAO.findBalance(u.getId()));
+            m.put("locked", userDAO.isUserLocked(u.getId()));
+            m.put("activeWarnings", activeWarnings.size());
+            m.put("warningExpiresAt", activeWarnings.isEmpty() ? "" : activeWarnings.get(0).expiresAt());
+            m.put("latestWarningReason", activeWarnings.isEmpty() ? "" : activeWarnings.get(0).reason());
+            dtoList.add(m);
+        }
+        return SocketResponse.ok(request, "Tải danh sách tài khoản người dùng thành công.")
+                .putData("total", dtoList.size())
+                .putData("users", dtoList);
+    }
+
+    private SocketResponse handleAdminWarnUser(SocketRequest request) {
+        User admin = requireAdminUser();
+        String targetUserId = request.getPayloadString("userId");
+        if (targetUserId == null || targetUserId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người dùng cần cảnh báo.");
+        }
+        String reason = request.getPayloadString("reason");
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Vui lòng nhập lý do cảnh báo vi phạm.");
+        }
+        reason = reason.trim();
+
+        UserDAO userDAO = new UserDAO();
+        User target = userDAO.findById(targetUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng: " + targetUserId));
+        if ("ADMIN".equalsIgnoreCase(target.getRoleName())) {
+            throw new IllegalArgumentException("Không thể cảnh báo tài khoản Quản trị viên.");
+        }
+
+        WarningDAO warningDAO = new WarningDAO();
+        LocalDateTime now = LocalDateTime.now();
+        List<WarningDAO.WarningRecord> activeWarnings = warningDAO.findActiveWarnings(target.getId(), now);
+
+        if (!activeWarnings.isEmpty()) {
+            // Vi phạm lần thứ 2 trong thời hạn cảnh báo 1 tuần -> XÓA TÀI KHOẢN VĨNH VIỄN
+            String deleteNotice = String.format(
+                    "Tài khoản @%s của bạn đã bị XÓA VĨNH VIỄN do tái phạm lần thứ 2 trong thời hạn cảnh báo 1 tuần. Lý do vi phạm lần 2: %s.",
+                    target.getUsername(), reason);
+            SocketResponse kickPush = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", deleteNotice)
+                    .putData("eventType", "ACCOUNT_DELETED")
+                    .putData("reason", reason)
+                    .putData("strikeCount", 2);
+            broadcastManager.sendToUser(target.getId(), kickPush);
+
+            activeBidders.remove(target.getId());
+            userDAO.delete(target.getId());
+            broadcastManager.forceLogoutUser(target.getId());
+
+            return SocketResponse.ok(request,
+                            "Người dùng @" + target.getUsername()
+                                    + " đã vi phạm lần 2 trong thời hạn cảnh báo 1 tuần -> Đã XÓA TÀI KHOẢN VĨNH VIỄN!")
+                    .putData("actionTaken", "DELETED_PERMANENTLY")
+                    .putData("deleted", true)
+                    .putData("userId", target.getId())
+                    .putData("username", target.getUsername());
+        }
+
+        // Vi phạm lần 1 -> Lưu cảnh báo thời hạn 7 ngày & gửi thông báo ghi rõ quy định lần 2 xóa vĩnh viễn
+        WarningDAO.WarningRecord warning = warningDAO.createWarning(target.getId(), admin.getId(), reason, now);
+        String expiryFormatted = LocalDateTime.parse(warning.expiresAt())
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        String roleText = "SELLER".equalsIgnoreCase(target.getRoleName()) ? "Người bán (Seller)" : "Người đấu giá (Bidder)";
+        String warnTitle = "Cảnh báo vi phạm lần 1/2 (Hiệu lực 7 ngày)";
+        String warnMessage = String.format(
+                "Tài khoản %s (@%s) vừa nhận CẢNH BÁO VI PHẠM từ Admin. Lý do: %s. "
+                        + "Cảnh báo có thời hạn 1 tuần (đến %s). "
+                        + "LƯU Ý: Nếu bạn vi phạm lần thứ 2 trong thời hạn 7 ngày này, tài khoản của bạn sẽ bị XÓA VĨNH VIỄN!",
+                roleText, target.getUsername(), reason, expiryFormatted);
+
+        NotificationDAO notificationDAO = new NotificationDAO();
+        NotificationDAO.NotificationRecord savedNotif = notificationDAO.create(
+                target.getId(), admin.getId(), "", warnTitle, warnMessage);
+
+        SocketResponse warnPush = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", warnMessage)
+                .putData("eventType", "ADMIN_WARNING")
+                .putData("warningId", warning.id())
+                .putData("expiresAt", warning.expiresAt())
+                .putData("expiresAtFormatted", expiryFormatted)
+                .putData("reason", reason)
+                .putData("unreadCount", notificationDAO.countUnread(target.getId()))
+                .putData("notification", toNotificationDto(savedNotif));
+        broadcastManager.sendToUser(target.getId(), warnPush);
+
+        return SocketResponse.ok(request,
+                        "Đã gửi cảnh báo vi phạm lần 1/2 (thời hạn 7 ngày đến " + expiryFormatted
+                                + ") tới @" + target.getUsername() + ".")
+                .putData("actionTaken", "WARNED")
+                .putData("deleted", false)
+                .putData("userId", target.getId())
+                .putData("warningId", warning.id())
+                .putData("expiresAt", warning.expiresAt())
+                .putData("activeWarnings", 1);
+    }
+
+    private SocketResponse handleAdminDeleteUser(SocketRequest request) {
+        requireAdminUser();
+        String targetUserId = request.getPayloadString("userId");
+        if (targetUserId == null || targetUserId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người dùng cần xóa.");
+        }
+        String reason = request.getPayloadString("reason");
+        if (reason == null || reason.isBlank()) {
+            reason = "Vi phạm quy định sàn đấu giá BIDION.";
+        }
+
+        UserDAO userDAO = new UserDAO();
+        User target = userDAO.findById(targetUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng: " + targetUserId));
+        if ("ADMIN".equalsIgnoreCase(target.getRoleName())) {
+            throw new IllegalArgumentException("Không thể xóa tài khoản Quản trị viên.");
+        }
+
+        String notice = "Tài khoản @" + target.getUsername() + " của bạn đã bị Quản trị viên XÓA VĨNH VIỄN. Lý do: " + reason;
+        SocketResponse kickPush = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", notice)
+                .putData("eventType", "ACCOUNT_DELETED")
+                .putData("reason", reason);
+        broadcastManager.sendToUser(target.getId(), kickPush);
+
+        activeBidders.remove(target.getId());
+        userDAO.delete(target.getId());
+        broadcastManager.forceLogoutUser(target.getId());
+
+        return SocketResponse.ok(request, "Đã xóa vĩnh viễn tài khoản @" + target.getUsername() + ".")
+                .putData("deleted", true)
+                .putData("userId", target.getId())
+                .putData("username", target.getUsername());
+    }
+
+    private SocketResponse handleAdminClearWarnings(SocketRequest request) {
+        User admin = requireAdminUser();
+        String targetUserId = request.getPayloadString("userId");
+        if (targetUserId == null || targetUserId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã người dùng cần xóa cảnh báo.");
+        }
+        UserDAO userDAO = new UserDAO();
+        User target = userDAO.findById(targetUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng: " + targetUserId));
+
+        int removedCount = new WarningDAO().clearWarningsForUser(target.getId());
+        if (removedCount > 0) {
+            NotificationDAO notificationDAO = new NotificationDAO();
+            String msg = "Quản trị viên đã gỡ bỏ toàn bộ cảnh báo vi phạm cho tài khoản @" + target.getUsername()
+                    + ". Trạng thái tài khoản của bạn đã trở lại bình thường (0/2).";
+            NotificationDAO.NotificationRecord saved = notificationDAO.create(
+                    target.getId(), admin.getId(), "", "Cảnh báo vi phạm đã được gỡ bỏ", msg);
+            broadcastManager.sendToUser(target.getId(),
+                    SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", msg)
+                            .putData("eventType", "WARNING_CLEARED")
+                            .putData("unreadCount", notificationDAO.countUnread(target.getId()))
+                            .putData("notification", toNotificationDto(saved)));
+        }
+
+        return SocketResponse.ok(request,
+                        removedCount > 0
+                                ? "Đã gỡ bỏ " + removedCount + " cảnh báo cho @" + target.getUsername() + "."
+                                : "Tài khoản @" + target.getUsername() + " hiện không có cảnh báo nào.")
+                .putData("userId", target.getId())
+                .putData("clearedCount", removedCount);
+    }
+
+    private SocketResponse handleAdminDeleteAuction(SocketRequest request) {
+        User admin = requireAdminUser();
+        String auctionId = request.getAuctionId();
+        if (auctionId == null || auctionId.isBlank()) {
+            auctionId = request.getPayloadString("auctionId");
+        }
+        if (auctionId == null || auctionId.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã phiên đấu giá cần xóa (auctionId).");
+        }
+        String targetId = auctionId.trim();
+        String reason = request.getPayloadString("reason");
+        if (reason == null || reason.isBlank()) {
+            reason = "Quản trị viên gỡ bỏ phiên đấu giá khỏi sàn.";
+        }
+
+        Auction liveAuction = auctionManager.getAuction(targetId);
+        AuctionDAO auctionDAO = new AuctionDAO();
+        Optional<AuctionDAO.AuctionRecord> dbRecord = auctionDAO.findById(targetId);
+        if (liveAuction == null && dbRecord.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + targetId);
+        }
+
+        String sellerId = liveAuction != null ? liveAuction.getSellerId() : dbRecord.get().sellerId();
+        String itemTitle = (liveAuction != null && liveAuction.getItem() != null)
+                ? liveAuction.getItem().getTitle()
+                : targetId;
+
+        // Nếu phiên đang mở/chạy, hủy trước để hoàn trả tiền tạm giữ (Escrow Hold) cho người đang dẫn đầu
+        if (liveAuction != null && (liveAuction.getStatus() == AuctionStatus.OPEN
+                || liveAuction.getStatus() == AuctionStatus.RUNNING)) {
+            try {
+                liveAuction.cancelAuction();
+            } catch (Exception ignored) {
+            }
+        }
+        auctionManager.unregisterAuction(targetId);
+        auctionDAO.deleteById(targetId);
+
+        // Phát thông báo Realtime xóa phiên cho mọi Client đang mở sàn
+        SocketResponse deleteBroadcast = SocketResponse.broadcast(
+                        ActionType.STATUS_UPDATE,
+                        targetId,
+                        "Phiên đấu giá \"" + itemTitle + "\" đã bị Quản trị viên xóa khỏi sàn.")
+                .putData("eventType", "AUCTION_DELETED")
+                .putData("auctionId", targetId);
+        broadcastManager.broadcastToAll(deleteBroadcast.toJson());
+
+        // Thông báo tới Seller chủ phiên
+        if (sellerId != null && !sellerId.isBlank() && new UserDAO().findById(sellerId).isPresent()) {
+            NotificationDAO notificationDAO = new NotificationDAO();
+            String msg = "Phiên đấu giá \"" + itemTitle + "\" (" + targetId
+                    + ") của bạn đã bị Quản trị viên xóa khỏi sàn. Lý do: " + reason;
+            NotificationDAO.NotificationRecord saved = notificationDAO.create(
+                    sellerId, admin.getId(), "", "Phiên đấu giá đã bị xóa bởi Admin", msg);
+            broadcastManager.sendToUser(sellerId,
+                    SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", msg)
+                            .putData("eventType", "AUCTION_DELETED")
+                            .putData("unreadCount", notificationDAO.countUnread(sellerId))
+                            .putData("notification", toNotificationDto(saved)));
+        }
+
+        return SocketResponse.ok(request, "Đã xóa phiên đấu giá \"" + itemTitle + "\" (" + targetId + ") khỏi sàn!")
+                .putData("deleted", true)
+                .putData("auctionId", targetId);
+    }
+
+    private static Map<String, Object> toPendingAuctionDto(PendingAuctionDAO.PendingAuctionRecord rec) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("pendingId", rec.id());
+        m.put("sellerId", rec.sellerId());
+        m.put("sellerUsername", rec.sellerUsername());
+        m.put("title", rec.title());
+        m.put("description", rec.description());
+        m.put("category", rec.category());
+        m.put("startingPrice", rec.startingPrice());
+        m.put("minIncrement", rec.minIncrement());
+        m.put("durationMinutes", rec.durationMinutes());
+        m.put("status", rec.status());
+        m.put("reviewNote", rec.reviewNote());
+        m.put("createdAt", rec.createdAt());
+        return m;
     }
 
     private void notifyFollowersOfNewListing(Auction auction, String sellerUsername) {
@@ -1095,6 +1506,15 @@ public class ClientHandler implements Runnable, Closeable {
 
     public String getAuthenticatedUserId() {
         return authenticatedUser != null ? authenticatedUser.getId() : null;
+    }
+
+    public String getAuthenticatedRole() {
+        return authenticatedUser != null ? authenticatedUser.getRoleName() : null;
+    }
+
+    public void clearAuthenticationState() {
+        this.authenticatedUser = null;
+        this.authenticatedBidder = null;
     }
 
     public String getClientId() {
