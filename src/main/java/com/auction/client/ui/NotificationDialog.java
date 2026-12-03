@@ -6,7 +6,6 @@ import com.auction.client.service.AccountClientService.NotificationItem;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -14,9 +13,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,28 +22,19 @@ import java.util.function.IntConsumer;
 import static com.auction.client.ui.AuctionTheme.label;
 
 /**
- * NotificationDialog: Hộp thoại Thông báo hiển thị các đơn hàng / sản phẩm mới
- * từ những Người bán mà bạn đang theo dõi.
+ * NotificationDialog: Trang Trung tâm thông báo nhúng trực tiếp trong cửa sổ chính (không bật cửa sổ mới).
  */
 public final class NotificationDialog {
 
     private NotificationDialog() {
     }
 
-    public static void show(Window owner,
-                            AccountClientService service,
-                            IntConsumer onUnreadCountChanged,
-                            Consumer<String> onOpenAuction) {
-        Stage dialog = new Stage();
-        dialog.initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            dialog.initOwner(owner);
-        }
-        dialog.setTitle("BIDION · Thông báo");
-        dialog.getIcons().setAll(AuctionTheme.appIcon());
-
+    public static EmbeddedView createEmbeddedView(AccountClientService service,
+                                                  IntConsumer onUnreadCountChanged,
+                                                  Consumer<String> onOpenAuction,
+                                                  Runnable onBack) {
         ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "Auction-Notification-Dialog");
+            Thread t = new Thread(r, "Auction-Notification-View");
             t.setDaemon(true);
             return t;
         });
@@ -59,6 +46,7 @@ public final class NotificationDialog {
         listBox.setPadding(new Insets(4, 6, 4, 2));
         ScrollPane scrollPane = new ScrollPane(listBox);
         scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
         Button markReadBtn = new Button("Đánh dấu tất cả đã đọc");
@@ -75,7 +63,7 @@ public final class NotificationDialog {
             listBox.getChildren().clear();
             if (feed.items().isEmpty()) {
                 listBox.getChildren().add(label(
-                        "Chưa có thông báo nào. Hãy theo dõi một Người bán để nhận thông báo ngay khi họ đăng sản phẩm mới!",
+                        "Chưa có thông báo nào. Hãy theo dõi Người bán để nhận thông báo ngay khi họ có sản phẩm mới!",
                         "muted"));
                 return;
             }
@@ -99,7 +87,6 @@ public final class NotificationDialog {
                     openBtn.getStyleClass().add("primary-button");
                     openBtn.setOnAction(e -> {
                         if (onOpenAuction != null) {
-                            dialog.close();
                             onOpenAuction.accept(item.auctionId());
                         }
                     });
@@ -128,24 +115,14 @@ public final class NotificationDialog {
         HBox topRow = new HBox(10, label("Trung tâm thông báo", "card-title"), spacer, markReadBtn);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button closeBtn = new Button("Đóng");
-        closeBtn.getStyleClass().add("ghost-button");
-        closeBtn.setOnAction(e -> dialog.close());
-        HBox footer = new HBox(closeBtn);
-        footer.setAlignment(Pos.CENTER_RIGHT);
-
-        VBox root = new VBox(12,
+        VBox card = new VBox(12,
+                EmbeddedView.backHeader("← Quay lại sàn đấu giá", onBack),
                 label("THÔNG BÁO REALTIME", "eyebrow"),
                 topRow,
                 statusLabel,
-                scrollPane,
-                footer);
-        root.setPadding(new Insets(22));
-        root.getStyleClass().add("auth-card");
-        AuctionTheme.apply(root);
-
-        dialog.setScene(new Scene(root, 640, 560));
-        dialog.setOnHidden(e -> executor.shutdownNow());
+                scrollPane);
+        card.setPadding(new Insets(22));
+        card.getStyleClass().add("auth-card");
 
         Task<NotificationFeed> loadTask = new Task<>() {
             @Override
@@ -157,7 +134,7 @@ public final class NotificationDialog {
         loadTask.setOnFailed(ev -> statusLabel.setText("Không thể tải thông báo: " + loadTask.getException().getMessage()));
         executor.execute(loadTask);
 
-        dialog.show();
+        return new EmbeddedView(EmbeddedView.wrapFullHeightPage(card, 940), executor::shutdownNow);
     }
 
     private static String formatTime(String raw) {

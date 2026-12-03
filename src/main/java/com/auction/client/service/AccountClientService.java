@@ -112,6 +112,49 @@ public class AccountClientService {
     ) {
     }
 
+    public record PendingAuctionItem(
+            String pendingId,
+            String sellerId,
+            String sellerUsername,
+            String title,
+            String description,
+            String category,
+            double startingPrice,
+            double minIncrement,
+            int durationMinutes,
+            String status,
+            String createdAt
+    ) {
+    }
+
+    public record AdminUserItem(
+            String userId,
+            String username,
+            String displayName,
+            String email,
+            String role,
+            double balance,
+            boolean locked,
+            int activeWarnings,
+            String warningExpiresAt,
+            String latestWarningReason
+    ) {
+    }
+
+    public record AdminWarnResult(String actionTaken, boolean deleted, String message) {
+    }
+
+    public record AdminAuctionItem(
+            String auctionId,
+            String title,
+            String sellerId,
+            String sellerUsername,
+            double currentPrice,
+            String status,
+            String endTime
+    ) {
+    }
+
     private final AuctionSocketClient client;
 
     public AccountClientService(AuctionSocketClient client) {
@@ -227,6 +270,135 @@ public class AccountClientService {
                 .putPayload("amount", amount)
                 .putPayload("note", note != null ? note : "");
         return toWalletSnapshot(sendAndRequireOk(req));
+    }
+
+    // === QUẢN TRỊ ADMIN ===
+
+    @SuppressWarnings("unchecked")
+    public List<PendingAuctionItem> getPendingAuctions() throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_GET_PENDING_AUCTIONS));
+        List<PendingAuctionItem> list = new ArrayList<>();
+        Object raw = resp.getData().get("pendingAuctions");
+        if (raw instanceof List<?> items) {
+            for (Object entry : items) {
+                if (entry instanceof Map<?, ?> map) {
+                    Map<String, Object> m = (Map<String, Object>) map;
+                    list.add(new PendingAuctionItem(
+                            str(m.get("pendingId"), ""),
+                            str(m.get("sellerId"), ""),
+                            str(m.get("sellerUsername"), ""),
+                            str(m.get("title"), ""),
+                            str(m.get("description"), ""),
+                            str(m.get("category"), "ELECTRONICS"),
+                            dbl(m.get("startingPrice")),
+                            dbl(m.get("minIncrement")),
+                            integer(m.get("durationMinutes")),
+                            str(m.get("status"), "PENDING"),
+                            str(m.get("createdAt"), "")
+                    ));
+                }
+            }
+        }
+        return list;
+    }
+
+    public String approvePendingAuction(String pendingId) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_APPROVE_AUCTION)
+                .putPayload("pendingId", pendingId));
+        return resp.getMessage();
+    }
+
+    public String rejectPendingAuction(String pendingId, String reason) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_REJECT_AUCTION)
+                .putPayload("pendingId", pendingId)
+                .putPayload("reason", reason != null ? reason : ""));
+        return resp.getMessage();
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<AdminUserItem> getAdminUsers() throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_GET_USERS));
+        List<AdminUserItem> list = new ArrayList<>();
+        Object raw = resp.getData().get("users");
+        if (raw instanceof List<?> items) {
+            for (Object entry : items) {
+                if (entry instanceof Map<?, ?> map) {
+                    Map<String, Object> m = (Map<String, Object>) map;
+                    list.add(new AdminUserItem(
+                            str(m.get("userId"), ""),
+                            str(m.get("username"), ""),
+                            str(m.get("displayName"), str(m.get("username"), "")),
+                            str(m.get("email"), ""),
+                            str(m.get("role"), "BIDDER"),
+                            dbl(m.get("balance")),
+                            bool(m.get("locked"), false),
+                            integer(m.get("activeWarnings")),
+                            str(m.get("warningExpiresAt"), ""),
+                            str(m.get("latestWarningReason"), "")
+                    ));
+                }
+            }
+        }
+        return list;
+    }
+
+    public AdminWarnResult warnUser(String userId, String reason) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_WARN_USER)
+                .putPayload("userId", userId)
+                .putPayload("reason", reason));
+        return new AdminWarnResult(
+                str(resp.getData().get("actionTaken"), "WARNED"),
+                bool(resp.getData().get("deleted"), false),
+                resp.getMessage()
+        );
+    }
+
+    public String deleteUser(String userId, String reason) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_DELETE_USER)
+                .putPayload("userId", userId)
+                .putPayload("reason", reason != null ? reason : ""));
+        return resp.getMessage();
+    }
+
+    public String clearUserWarnings(String userId) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_CLEAR_WARNINGS)
+                .putPayload("userId", userId));
+        return resp.getMessage();
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<AdminAuctionItem> getAllAuctionsForAdmin() throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.GET_AUCTIONS));
+        List<AdminAuctionItem> list = new ArrayList<>();
+        Object raw = resp.getData().get("auctions");
+        if (raw instanceof List<?> items) {
+            for (Object entry : items) {
+                if (entry instanceof Map<?, ?> map) {
+                    Map<String, Object> m = (Map<String, Object>) map;
+                    String title = str(m.get("auctionId"), "");
+                    if (m.get("item") instanceof Map<?, ?> itemMap && itemMap.get("title") != null) {
+                        title = String.valueOf(itemMap.get("title"));
+                    }
+                    list.add(new AdminAuctionItem(
+                            str(m.get("auctionId"), ""),
+                            title,
+                            str(m.get("sellerId"), ""),
+                            str(m.get("sellerUsername"), str(m.get("sellerId"), "")),
+                            dbl(m.get("currentHighestBid")),
+                            str(m.get("status"), "OPEN"),
+                            str(m.get("endTime"), "")
+                    ));
+                }
+            }
+        }
+        return list;
+    }
+
+    public String deleteAuction(String auctionId, String reason) throws IOException {
+        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_DELETE_AUCTION)
+                .putPayload("auctionId", auctionId)
+                .putPayload("reason", reason != null ? reason : ""));
+        return resp.getMessage();
     }
 
     private WalletSnapshot toWalletSnapshot(SocketResponse resp) {

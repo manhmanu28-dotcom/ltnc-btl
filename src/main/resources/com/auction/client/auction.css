@@ -249,31 +249,32 @@
 .tooltip { -fx-text-fill: -auction-on-accent; -fx-background-color: #344054; }
 
 /* Every themed root receives the same mode, including nested pages and dialogs. */
+/* CS2 Tactical Dark Theme: sâu và sắc nét hơn cho sàn giao dịch súng CS, vẫn dễ đọc và sang trọng */
 .auction-root.dark {
-    -auction-bg: #10141D;
-    -auction-surface: #1A2230;
-    -auction-text: #F1F5FC;
-    -auction-body: #D1DBEC;
-    -auction-muted: #A3B0C6;
-    -auction-accent: #87AEFF;
+    -auction-bg: #0B0E14;
+    -auction-surface: #121722;
+    -auction-text: #EDF2FA;
+    -auction-body: #C5D1E4;
+    -auction-muted: #8C9BB3;
+    -auction-accent: #5C9BFF;
     -auction-on-accent: #FFFFFF;
-    -auction-border: #303C50;
-    -auction-border-strong: #42516A;
-    -auction-neutral: #242F42;
-    -auction-accent-soft: #223453;
-    -auction-accent-hover: #2D456D;
-    -auction-primary-hover: #5088FF;
-    -auction-primary-pressed: #2C5BC6;
-    -auction-input: #131B28;
-    -auction-success: #72DDB5;
-    -auction-error: #FF9AAA;
+    -auction-border: #232D40;
+    -auction-border-strong: #324059;
+    -auction-neutral: #18202F;
+    -auction-accent-soft: #1B2B47;
+    -auction-accent-hover: #243A60;
+    -auction-primary-hover: #4C86FF;
+    -auction-primary-pressed: #2955BC;
+    -auction-input: #0D1119;
+    -auction-success: #5EE0A8;
+    -auction-error: #FF8C9E;
     -auction-danger: #F87171;
     -auction-danger-soft: #F8717126;
-    -auction-warning: #EAC17D;
-    -auction-scroll: #4A5B76;
-    -auction-art-warm: #39342F;
-    -auction-art-cool: #293548;
-    -auction-art-green: #2B3C36;
+    -auction-warning: #F5B041;
+    -auction-scroll: #3B4A64;
+    -auction-art-warm: #231F1D;
+    -auction-art-cool: #172030;
+    -auction-art-green: #162420;
 }
 /* Solid blue retains readable white labels in both themes. */
 .primary-button, .brand-mark { -fx-background-color: #3563E9; }
@@ -570,4 +571,55 @@
     -fx-border-radius: 10;
     -fx-background-radius: 10;
     -fx-padding: 12 14;
+}
+
+/* Giao diện Quản trị Admin & Cảnh báo 7 ngày */
+.avatar-admin {
+    -fx-background-color: linear-gradient(to bottom right, #DC2626, #9333EA);
+}
+.role-tag-admin {
+    -fx-background-color: #DC262629;
+    -fx-text-fill: #DC2626;
+}
+.auction-root.dark .role-tag-admin {
+    -fx-background-color: #F8717133;
+    -fx-text-fill: #FCA5A5;
+}
+.admin-nav-button {
+    -fx-background-color: linear-gradient(to right, #B91C1C, #7C3AED);
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 7 14;
+    -fx-cursor: hand;
+}
+.admin-nav-button:hover {
+    -fx-opacity: 0.92;
+}
+.danger-button {
+    -fx-background-color: -auction-danger-soft;
+    -fx-text-fill: -auction-danger;
+    -fx-border-color: -auction-danger;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-font-weight: bold;
+    -fx-padding: 7 12;
+    -fx-cursor: hand;
+}
+.danger-button:hover {
+    -fx-background-color: -auction-danger;
+    -fx-text-fill: #FFFFFF;
+}
+.warning-pill {
+    -fx-background-color: #F59E0B24;
+    -fx-text-fill: -auction-warning;
+    -fx-border-color: -auction-warning;
+    -fx-border-width: 0.8;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
 }

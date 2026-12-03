@@ -202,5 +202,36 @@ public class SocketBroadcastManager implements AuctionObserver {
             }
         }
     }
+
+    /**
+     * Đẩy bản tin Realtime tới tất cả phiên đang đăng nhập thuộc một vai trò (ví dụ: ADMIN).
+     */
+    public void sendToRole(String role, SocketResponse response) {
+        if (role == null || role.isBlank() || response == null) {
+            return;
+        }
+        String jsonLine = response.toJson();
+        for (ClientHandler client : this.connectedClients) {
+            if (role.equalsIgnoreCase(client.getAuthenticatedRole())) {
+                if (!client.sendJsonLine(jsonLine)) {
+                    unregisterClient(client);
+                }
+            }
+        }
+    }
+
+    /**
+     * Hủy trạng thái đăng nhập trên mọi kết nối đang hoạt động của một người dùng (khi bị Admin xóa tài khoản).
+     */
+    public void forceLogoutUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        for (ClientHandler client : this.connectedClients) {
+            if (userId.equals(client.getAuthenticatedUserId())) {
+                client.clearAuthenticationState();
+            }
+        }
+    }
 }
 

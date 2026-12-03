@@ -19,6 +19,10 @@ public record AuthenticatedSession(
         return "SELLER".equalsIgnoreCase(role);
     }
 
+    public boolean isAdminAccount() {
+        return "ADMIN".equalsIgnoreCase(role);
+    }
+
     public AuthenticatedSession withRole(String newRole) {
         return new AuthenticatedSession(userId, username, newRole, host, port, client);
     }

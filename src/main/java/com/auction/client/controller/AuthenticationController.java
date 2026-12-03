@@ -500,6 +500,13 @@ public class AuthenticationController implements AutoCloseable {
         return scrollPane;
     }
 
+    /** Hiển thị thông báo từ bên ngoài (ví dụ khi tài khoản bị Admin xóa vĩnh viễn và đăng xuất bắt buộc). */
+    public void showExternalNotice(String text) {
+        if (!closed && text != null && !text.isBlank()) {
+            message.setText(text);
+        }
+    }
+
     private void submitLogin() {
         if (closed || (pendingTask != null && pendingTask.isRunning())) {
             return;

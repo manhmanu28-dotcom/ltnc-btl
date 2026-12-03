@@ -41,7 +41,17 @@ public enum ActionType {
     CREATE_AUCTION,
     CANCEL_AUCTION,
 
-    // 5. Nhóm bản tin Realtime Broadcast từ Server đẩy về Client (không dùng polling)
+    // 5. Nhóm bản tin quản trị Admin (duyệt hàng đợi sản phẩm, cảnh báo 7 ngày, gỡ cảnh báo, xóa phiên, xóa tài khoản)
+    ADMIN_GET_PENDING_AUCTIONS,
+    ADMIN_APPROVE_AUCTION,
+    ADMIN_REJECT_AUCTION,
+    ADMIN_GET_USERS,
+    ADMIN_WARN_USER,
+    ADMIN_CLEAR_WARNINGS,
+    ADMIN_DELETE_USER,
+    ADMIN_DELETE_AUCTION,
+
+    // 6. Nhóm bản tin Realtime Broadcast từ Server đẩy về Client (không dùng polling)
     NOTIFY_UPDATE,
     BID_UPDATE,
     STATUS_UPDATE,

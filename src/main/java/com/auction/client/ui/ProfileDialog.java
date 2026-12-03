@@ -8,7 +8,6 @@ import com.auction.client.service.AccountClientService.RoleSwitchResult;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -20,9 +19,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,37 +28,27 @@ import java.util.function.Consumer;
 import static com.auction.client.ui.AuctionTheme.label;
 
 /**
- * ProfileDialog: Hồ sơ cá nhân chuyên nghiệp với thanh chuyển đổi vai trò Segmented Control
- * (BIDDER <-> SELLER tức thời, không dùng radio button cũ) và giao diện thông tin hiển thị riêng biệt
- * cho từng vai trò Người đấu giá và Người bán.
+ * ProfileDialog: Trang Hồ sơ cá nhân nhúng trực tiếp trong cửa sổ chính (không mở cửa sổ mới)
+ * với thanh chuyển vai trò Segmented Control (BIDDER <-> SELLER tức thời) và giao diện riêng theo vai trò.
  */
 public final class ProfileDialog {
 
     private ProfileDialog() {
     }
 
-    public static void show(Window owner,
-                            AccountClientService service,
-                            Consumer<String> onRoleChanged,
-                            Consumer<Double> onBalanceChanged,
-                            Consumer<String> onOpenAuction) {
-        Stage dialog = new Stage();
-        dialog.initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            dialog.initOwner(owner);
-        }
-        dialog.setTitle("BIDION · Hồ sơ tài khoản");
-        dialog.getIcons().setAll(AuctionTheme.appIcon());
-
+    public static EmbeddedView createEmbeddedView(AccountClientService service,
+                                                  Consumer<String> onRoleChanged,
+                                                  Consumer<Double> onBalanceChanged,
+                                                  Consumer<String> onOpenAuction,
+                                                  Runnable onBack) {
         ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "Auction-Profile-Dialog");
+            Thread t = new Thread(r, "Auction-Profile-View");
             t.setDaemon(true);
             return t;
         });
 
         AtomicReference<ProfileSnapshot> currentSnapshot = new AtomicReference<>();
 
-        // === HEADER: Avatar + Tên + Tag vai trò + Thanh chuyển vai trò Segmented Control ===
         Label avatarLabel = new Label("?");
         avatarLabel.getStyleClass().addAll("account-avatar-lg", "avatar-bidder");
 
@@ -89,7 +75,6 @@ public final class ProfileDialog {
         HBox headerRow = new HBox(12, avatarLabel, identityBox, headerSpacer, roleSwitcherTrack);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
-        // === THANH THỐNG KÊ RIÊNG BIỆT CHO BIDDER VS SELLER ===
         Label stat1Title = label("—", "eyebrow");
         Label stat1Value = label("—", "card-title");
         VBox stat1 = new VBox(4, stat1Title, stat1Value);
@@ -114,7 +99,6 @@ public final class ProfileDialog {
         statusLabel.getStyleClass().add("message");
         statusLabel.setWrapText(true);
 
-        // === TAB 1: FORM THÔNG TIN CÁ NHÂN (NHÃN & NGỮ CẢNH KHÁC NHAU GIỮA BIDDER VÀ SELLER) ===
         Label displayNameCaption = label("Tên hiển thị", "field-caption");
         TextField displayNameField = new TextField();
         Label emailCaption = label("Email", "field-caption");
@@ -137,11 +121,11 @@ public final class ProfileDialog {
                 saveProfileBtn);
         infoTabContent.setPadding(new Insets(16));
 
-        // === TAB 2: NỘI DUNG CHUYÊN BIỆT THEO VAI TRÒ (BIDDER -> QUYỀN HẠN & KÝ QUỸ | SELLER -> GIAN HÀNG & NGƯỜI THEO DÕI) ===
         VBox roleSpecificContainer = new VBox(12);
         roleSpecificContainer.setPadding(new Insets(16));
         ScrollPane roleSpecificScroll = new ScrollPane(roleSpecificContainer);
         roleSpecificScroll.setFitToWidth(true);
+        roleSpecificScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
         Tab infoTab = new Tab("Hồ sơ cá nhân", infoTabContent);
         Tab roleSpecificTab = new Tab("Hoạt động", roleSpecificScroll);
@@ -159,15 +143,15 @@ public final class ProfileDialog {
                     ? profile.username().substring(0, 1).toUpperCase()
                     : profile.displayName().substring(0, 1).toUpperCase();
             avatarLabel.setText(initial);
-            avatarLabel.getStyleClass().removeAll("avatar-bidder", "avatar-seller");
-            avatarLabel.getStyleClass().add(isSeller ? "avatar-seller" : "avatar-bidder");
+            avatarLabel.getStyleClass().removeAll("avatar-bidder", "avatar-seller", "avatar-admin");
+            avatarLabel.getStyleClass().add(isAdmin ? "avatar-admin" : (isSeller ? "avatar-seller" : "avatar-bidder"));
 
             headerName.setText(profile.displayName());
             headerHandle.setText("@" + profile.username() + "  ·  " + profile.email());
 
             rolePill.setText(isAdmin ? "ADMIN" : (isSeller ? "NGƯỜI BÁN" : "NGƯỜI ĐẤU GIÁ"));
-            rolePill.getStyleClass().removeAll("role-tag-bidder", "role-tag-seller");
-            rolePill.getStyleClass().add(isSeller ? "role-tag-seller" : "role-tag-bidder");
+            rolePill.getStyleClass().removeAll("role-tag-bidder", "role-tag-seller", "role-tag-admin");
+            rolePill.getStyleClass().add(isAdmin ? "role-tag-admin" : (isSeller ? "role-tag-seller" : "role-tag-bidder"));
 
             bidderSwitchBtn.getStyleClass().removeAll("role-switch-btn-active", "role-switch-btn-seller-active");
             sellerSwitchBtn.getStyleClass().removeAll("role-switch-btn-active", "role-switch-btn-seller-active");
@@ -186,9 +170,24 @@ public final class ProfileDialog {
 
             roleSpecificContainer.getChildren().clear();
 
-            if (isSeller) {
-                // === GIAO DIỆN CHUYÊN BIỆT CHO SELLER ===
-                dialog.setTitle("BIDION · Hồ sơ Người bán (Seller)");
+            if (isAdmin) {
+                stat1Title.setText("QUYỀN HẠN");
+                stat1Value.setText("Quản trị toàn sàn");
+                stat2Title.setText("CHỨC NĂNG");
+                stat2Value.setText("Duyệt & Xử phạt");
+                stat3Title.setText("CẢNH BÁO");
+                stat3Value.setText("7 ngày / 2 lần xóa");
+
+                infoTab.setText("Hồ sơ Quản trị viên");
+                roleSpecificTab.setText("Quyền Quản trị viên");
+                VBox adminCap = new VBox(6,
+                        label("Quyền quản trị hệ thống BIDION", "field-caption"),
+                        label("• Kiểm duyệt hàng đợi sản phẩm đăng bán của Seller trước khi hiển thị lên sàn.\n"
+                                + "• Gửi cảnh báo vi phạm có hiệu lực 7 ngày tới Seller/Bidder (tái phạm lần 2 tự động xóa vĩnh viễn).\n"
+                                + "• Xóa vĩnh viễn tài khoản vi phạm khỏi hệ thống.", "form-hint"));
+                adminCap.getStyleClass().add("capability-card");
+                roleSpecificContainer.getChildren().add(adminCap);
+            } else if (isSeller) {
                 stat1Title.setText("ĐIỂM UY TÍN");
                 stat1Value.setText(String.format("★ %.1f / 5.0", profile.rating()));
                 stat2Title.setText("NGƯỜI THEO DÕI");
@@ -207,12 +206,11 @@ public final class ProfileDialog {
                 saveProfileBtn.setText("Lưu hồ sơ Người bán");
 
                 roleSpecificTab.setText("Gian hàng & Người theo dõi (" + profile.followerCount() + ")");
-
                 roleSpecificContainer.getChildren().add(
                         label("Người đang theo dõi gian hàng (" + profile.followerCount() + ")", "field-caption"));
                 if (profile.followers().isEmpty()) {
                     roleSpecificContainer.getChildren().add(
-                            label("Chưa có người theo dõi. Khi có người theo dõi, họ sẽ nhận thông báo tức thời mỗi khi bạn mở phiên mới.", "muted"));
+                            label("Chưa có người theo dõi. Khi có người theo dõi, họ sẽ nhận thông báo tức thời mỗi khi đơn bán của bạn được duyệt.", "muted"));
                 } else {
                     for (FollowerItem f : profile.followers()) {
                         HBox row = new HBox(8, label("• " + f.displayName(), "field-caption"),
@@ -227,7 +225,7 @@ public final class ProfileDialog {
                         label("Sản phẩm bạn đã đăng bán (" + profile.listedAuctions().size() + ")", "field-caption"));
                 if (profile.listedAuctions().isEmpty()) {
                     roleSpecificContainer.getChildren().add(
-                            label("Bạn chưa đăng bán sản phẩm nào. Dùng nút '+ Đăng bán sản phẩm' ở trang chủ để mở phiên mới.", "muted"));
+                            label("Bạn chưa có sản phẩm nào đã được duyệt lên sàn.", "muted"));
                 } else {
                     for (ListedAuctionItem item : profile.listedAuctions()) {
                         VBox left = new VBox(2,
@@ -240,7 +238,6 @@ public final class ProfileDialog {
                         openBtn.getStyleClass().add("ghost-button");
                         openBtn.setOnAction(e -> {
                             if (onOpenAuction != null) {
-                                dialog.close();
                                 onOpenAuction.accept(item.auctionId());
                             }
                         });
@@ -251,8 +248,6 @@ public final class ProfileDialog {
                     }
                 }
             } else {
-                // === GIAO DIỆN CHUYÊN BIỆT CHO BIDDER ===
-                dialog.setTitle("BIDION · Hồ sơ Người đấu giá (Bidder)");
                 stat1Title.setText("TỔNG SỐ DƯ VÍ");
                 stat1Value.setText(WalletDialog.formatVnd(profile.balance()));
                 stat2Title.setText("KHẢ DỤNG ĐẶT GIÁ");
@@ -279,12 +274,12 @@ public final class ProfileDialog {
 
                 VBox cap2 = new VBox(4,
                         label("Theo dõi Người bán & Nhận thông báo tức thời", "field-caption"),
-                        label("Nhấn vào tên người bán trên bất kỳ sản phẩm nào để theo dõi và nhận thông báo ngay lập tức khi họ đăng đơn hàng mới.", "form-hint"));
+                        label("Nhấn vào tên người bán trên bất kỳ sản phẩm nào để theo dõi và nhận thông báo ngay lập tức khi đơn bán mới của họ được duyệt.", "form-hint"));
                 cap2.getStyleClass().add("capability-card");
 
                 VBox cap3 = new VBox(4,
                         label("Ký quỹ an toàn & Chuyển đổi linh hoạt", "field-caption"),
-                        label("Số dư trong ví được bảo toàn tuyệt đối khi bạn chuyển sang chế độ Người bán (miễn không có phiên đang dẫn đầu bị phong tỏa).", "form-hint"));
+                        label("Số dư trong ví được bảo toàn tuyệt đối khi chuyển sang chế độ Người bán (miễn không có phiên đang dẫn đầu bị phong tỏa).", "form-hint"));
                 cap3.getStyleClass().add("capability-card");
 
                 roleSpecificContainer.getChildren().addAll(
@@ -364,24 +359,14 @@ public final class ProfileDialog {
             executor.execute(task);
         });
 
-        Button closeBtn = new Button("Đóng");
-        closeBtn.getStyleClass().add("ghost-button");
-        closeBtn.setOnAction(e -> dialog.close());
-        HBox footer = new HBox(closeBtn);
-        footer.setAlignment(Pos.CENTER_RIGHT);
-
-        VBox root = new VBox(14,
+        VBox card = new VBox(14,
+                EmbeddedView.backHeader("← Quay lại sàn đấu giá", onBack),
                 headerRow,
                 statsRow,
                 tabs,
-                statusLabel,
-                footer);
-        root.setPadding(new Insets(22));
-        root.getStyleClass().add("auth-card");
-        AuctionTheme.apply(root);
-
-        dialog.setScene(new Scene(root, 720, 640));
-        dialog.setOnHidden(e -> executor.shutdownNow());
+                statusLabel);
+        card.setPadding(new Insets(22));
+        card.getStyleClass().add("auth-card");
 
         Task<ProfileSnapshot> loadTask = new Task<>() {
             @Override
@@ -393,7 +378,7 @@ public final class ProfileDialog {
         loadTask.setOnFailed(ev -> setStatus(statusLabel, "Không thể tải hồ sơ: " + loadTask.getException().getMessage(), false));
         executor.execute(loadTask);
 
-        dialog.show();
+        return new EmbeddedView(EmbeddedView.wrapFullHeightPage(card, 940), executor::shutdownNow);
     }
 
     private static void setStatus(Label label, String text, boolean success) {

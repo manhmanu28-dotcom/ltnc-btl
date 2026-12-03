@@ -2,6 +2,7 @@ package com.auction.server.service;
 
 import com.auction.server.dao.UserDAO;
 import com.auction.server.database.DBConnection;
+import com.auction.server.model.entity.Admin;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.User;
 import com.auction.server.util.PasswordUtil;
@@ -10,6 +11,31 @@ import java.util.UUID;
 
 /** Xác thực tài khoản được lưu trong CSDL, chỉ được gọi tại server. */
 public class AuthenticationService {
+
+    public static final String DEFAULT_ADMIN_ID = "ADMIN-BIDION";
+    public static final String DEFAULT_ADMIN_USERNAME = "BIDION";
+    public static final String DEFAULT_ADMIN_PASSWORD = "123";
+    public static final String DEFAULT_ADMIN_EMAIL = "admin@bidion.vn";
+
+    /**
+     * Đảm bảo tài khoản quản trị mặc định (BIDION / 123) luôn tồn tại trong CSDL khi khởi chạy Server.
+     */
+    public static void ensureDefaultAdminAccount() {
+        DBConnection db = DBConnection.getInstance();
+        synchronized (db) {
+            UserDAO users = new UserDAO(db);
+            if (users.findByUsername(DEFAULT_ADMIN_USERNAME).isEmpty()) {
+                Admin admin = new Admin(
+                        DEFAULT_ADMIN_ID,
+                        DEFAULT_ADMIN_USERNAME,
+                        PasswordUtil.hashPassword(DEFAULT_ADMIN_PASSWORD),
+                        DEFAULT_ADMIN_EMAIL);
+                admin.setDisplayName("BIDION Admin");
+                admin.setBio("Quản trị viên hệ thống sàn đấu giá BIDION");
+                users.create(admin);
+            }
+        }
+    }
 
     /**
      * Bước 1 đăng ký (chỉ cần nhập Email): kiểm tra định dạng email và gửi mã OTP 6 chữ số đến đúng email đó.
@@ -58,6 +84,9 @@ public class AuthenticationService {
     public User register(String username, String password, String email,
                          String verificationToken, String otpCode) {
         username = validateUsername(username);
+        if (DEFAULT_ADMIN_USERNAME.equalsIgnoreCase(username)) {
+            throw new IllegalArgumentException("Tên đăng nhập này được dành riêng cho Quản trị viên.");
+        }
         validatePassword(password);
         String trimmedEmail = validateEmail(email);
 
@@ -96,6 +125,9 @@ public class AuthenticationService {
         username = validateUsername(username);
         if (password == null || password.isEmpty() || password.length() > 128) {
             throw new IllegalArgumentException("Vui lòng nhập mật khẩu (tối đa 128 ký tự).");
+        }
+        if (DEFAULT_ADMIN_USERNAME.equals(username) && DEFAULT_ADMIN_PASSWORD.equals(password)) {
+            ensureDefaultAdminAccount();
         }
         DBConnection db = DBConnection.getInstance();
         synchronized (db) {

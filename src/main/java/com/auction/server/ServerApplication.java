@@ -42,6 +42,7 @@ public class ServerApplication {
         System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
         ServerConfig config = ServerConfig.parse(args);
         DBConnection db = DBConnection.getInstance();
+        com.auction.server.service.AuthenticationService.ensureDefaultAdminAccount();
         System.out.println("Tài khoản & dữ liệu được lưu bền vững tại: " + db.getDatabaseDisplayPath());
 
         String serverId = "SRV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();

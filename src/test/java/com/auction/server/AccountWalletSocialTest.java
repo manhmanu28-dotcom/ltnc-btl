@@ -1,6 +1,7 @@
 package com.auction.server;
 
 import com.auction.client.service.AccountClientService;
+import com.auction.server.dao.AuctionDAO;
 import com.auction.server.dao.UserDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.model.entity.Bidder;
@@ -85,6 +86,15 @@ class AccountWalletSocialTest {
                 .putPayload("password", password));
         assertTrue(loginResp.isSuccess(), loginResp.getMessage());
         return client;
+    }
+
+    private String approvePendingByAdmin(String pendingId) throws Exception {
+        try (AuctionSocketClient adminClient = connectAndLogin("BIDION", "123")) {
+            SocketResponse approveResp = adminClient.sendRequest(SocketRequest.of(ActionType.ADMIN_APPROVE_AUCTION)
+                    .putPayload("pendingId", pendingId));
+            assertTrue(approveResp.isSuccess(), approveResp.getMessage());
+            return String.valueOf(((Map<?, ?>) approveResp.getData().get("auction")).get("auctionId"));
+        }
     }
 
     @Test
@@ -233,10 +243,12 @@ class AccountWalletSocialTest {
                     .putPayload("startingPrice", 5_000_000.0)
                     .putPayload("minIncrement", 500_000.0));
             assertTrue(allowedCreate.isSuccess(), allowedCreate.getMessage());
+            assertEquals(Boolean.TRUE, allowedCreate.getData().get("queued"));
+            String approvedAuctionId = approvePendingByAdmin(String.valueOf(allowedCreate.getData().get("pendingId")));
 
             // SELLER không được đặt giá
             SocketResponse forbiddenBid = client.sendRequest(SocketRequest.of(ActionType.PLACE_BID,
-                            "BIDDER-01", String.valueOf(((Map<?, ?>) allowedCreate.getData().get("auction")).get("auctionId")))
+                            "BIDDER-01", approvedAuctionId)
                     .putPayload("amount", 6_000_000.0));
             assertFalse(forbiddenBid.isSuccess());
 
@@ -277,7 +289,7 @@ class AccountWalletSocialTest {
                 }
             });
 
-            // Seller đăng bán sản phẩm mới
+            // Seller đăng bán sản phẩm mới -> vào hàng đợi chờ Admin duyệt
             SocketResponse created = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
                     .putPayload("title", "Karambit Doppler Sapphire")
                     .putPayload("description", "Float 0.008 cực hiếm")
@@ -285,10 +297,12 @@ class AccountWalletSocialTest {
                     .putPayload("startingPrice", 25_000_000.0)
                     .putPayload("minIncrement", 1_000_000.0));
             assertTrue(created.isSuccess(), created.getMessage());
+            assertEquals(Boolean.TRUE, created.getData().get("queued"));
+            approvePendingByAdmin(String.valueOf(created.getData().get("pendingId")));
 
-            // Bidder lập tức nhận được thông báo Realtime
+            // Bidder lập tức nhận được thông báo Realtime ngay khi Admin duyệt mở bán sản phẩm của Seller đang theo dõi
             assertTrue(notifLatch.await(5, TimeUnit.SECONDS),
-                    "Người theo dõi phải nhận được thông báo NOTIFY_UPDATE ngay lập tức khi Seller đăng sản phẩm mới!");
+                    "Người theo dõi phải nhận được thông báo NOTIFY_UPDATE ngay lập tức khi Seller có sản phẩm được duyệt mở bán!");
             assertNotNull(pushedNotif.get());
             assertTrue(pushedNotif.get().getMessage().contains("Karambit Doppler Sapphire"));
 
@@ -337,14 +351,14 @@ class AccountWalletSocialTest {
             assertEquals(3_000_000.0, wTx.amount(), 0.01);
             assertEquals(12_000_000.0, wTx.balanceAfter(), 0.01);
 
-            // Seller mở phiên và Bidder đặt giá 8,000,000 -> phong tỏa 8,000,000, khả dụng chỉ còn 4,000,000
+            // Seller mở phiên -> Admin duyệt -> Bidder đặt giá 8,000,000 -> phong tỏa 8,000,000, khả dụng chỉ còn 4,000,000
             SocketResponse created = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
                     .putPayload("title", "M4A1-S Printstream")
                     .putPayload("category", "ELECTRONICS")
                     .putPayload("startingPrice", 7_000_000.0)
                     .putPayload("minIncrement", 500_000.0));
             assertTrue(created.isSuccess(), created.getMessage());
-            String auctionId = String.valueOf(((Map<?, ?>) created.getData().get("auction")).get("auctionId"));
+            String auctionId = approvePendingByAdmin(String.valueOf(created.getData().get("pendingId")));
 
             SocketResponse bidResp = bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auctionId)
                     .putPayload("amount", 8_000_000.0));
@@ -423,6 +437,250 @@ class AccountWalletSocialTest {
             assertTrue(client.sendRequest(SocketRequest.of(ActionType.LOGIN)
                     .putPayload("username", "minh_bidder")
                     .putPayload("password", "NewSecurePass2026!")).isSuccess());
+        }
+    }
+
+    @Test
+    @DisplayName("6. Admin (BIDION/123): Hàng đợi duyệt sản phẩm Seller (chưa duyệt chưa lên sàn; duyệt lên sàn; từ chối báo Seller)")
+    void adminApprovalQueueControlsMarketplaceVisibility() throws Exception {
+        try (AuctionSocketClient sellerClient = connectAndLogin("shop_seller", "Password123!");
+             AuctionSocketClient bidderClient = connectAndLogin("minh_bidder", "Password123!");
+             AuctionSocketClient adminClient = connectAndLogin("BIDION", "123")) {
+
+            AccountClientService adminAccount = new AccountClientService(adminClient);
+            AccountClientService bidderAccount = new AccountClientService(bidderClient);
+
+            // Bidder không được truy cập API Admin
+            assertThrows(IOException.class, bidderAccount::getPendingAuctions);
+
+            // Seller gửi 2 sản phẩm -> cả 2 vào hàng đợi, CHƯA lên sàn công khai
+            SocketResponse sub1 = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
+                    .putPayload("title", "AK-47 | Wild Lotus")
+                    .putPayload("category", "ART")
+                    .putPayload("startingPrice", 40_000_000.0)
+                    .putPayload("minIncrement", 1_000_000.0));
+            assertTrue(sub1.isSuccess());
+            assertEquals(Boolean.TRUE, sub1.getData().get("queued"));
+            String pnd1 = String.valueOf(sub1.getData().get("pendingId"));
+
+            SocketResponse sub2 = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
+                    .putPayload("title", "M4A4 | Howl Fake")
+                    .putPayload("category", "ART")
+                    .putPayload("startingPrice", 10_000_000.0)
+                    .putPayload("minIncrement", 500_000.0));
+            assertTrue(sub2.isSuccess());
+            String pnd2 = String.valueOf(sub2.getData().get("pendingId"));
+
+            // Sàn đấu giá công khai vẫn là 0 phiên trước khi Admin duyệt
+            assertEquals(0, ((Number) bidderClient.sendRequest(SocketRequest.of(ActionType.GET_AUCTIONS))
+                    .getData().get("total")).intValue());
+
+            // Admin thấy đúng 2 đơn chờ duyệt trong hàng đợi
+            assertEquals(2, adminAccount.getPendingAuctions().size());
+
+            // Admin duyệt đơn 1 và từ chối đơn 2
+            adminAccount.approvePendingAuction(pnd1);
+            adminAccount.rejectPendingAuction(pnd2, "Sản phẩm nghi ngờ giả mạo.");
+
+            assertEquals(0, adminAccount.getPendingAuctions().size());
+            assertEquals(1, ((Number) bidderClient.sendRequest(SocketRequest.of(ActionType.GET_AUCTIONS))
+                    .getData().get("total")).intValue());
+
+            // Seller nhận đủ 2 thông báo (1 duyệt + 1 từ chối)
+            AccountClientService sellerAccount = new AccountClientService(sellerClient);
+            var sellerNotifs = sellerAccount.getNotifications();
+            assertEquals(2, sellerNotifs.items().size());
+        }
+    }
+
+    @Test
+    @DisplayName("7. Admin cảnh báo 7 ngày (lần 1 ghi rõ thông báo, vi phạm lần 2 xóa tài khoản vĩnh viễn) & quyền xóa trực tiếp")
+    void adminSevenDayWarningAndPermanentDeletionWorkEndToEnd() throws Exception {
+        try (AuctionSocketClient bidderClient = connectAndLogin("minh_bidder", "Password123!");
+             AuctionSocketClient sellerClient = connectAndLogin("shop_seller", "Password123!");
+             AuctionSocketClient adminClient = connectAndLogin("BIDION", "123")) {
+
+            AccountClientService adminAccount = new AccountClientService(adminClient);
+            CountDownLatch warnLatch = new CountDownLatch(1);
+            CountDownLatch deleteLatch = new CountDownLatch(1);
+            AtomicReference<SocketResponse> warnPush = new AtomicReference<>();
+            AtomicReference<SocketResponse> deletePush = new AtomicReference<>();
+
+            bidderClient.addRealtimeListener(resp -> {
+                if (resp != null && resp.getAction() == ActionType.NOTIFY_UPDATE) {
+                    Object ev = resp.getData().get("eventType");
+                    if ("ADMIN_WARNING".equals(ev)) {
+                        warnPush.set(resp);
+                        warnLatch.countDown();
+                    } else if ("ACCOUNT_DELETED".equals(ev)) {
+                        deletePush.set(resp);
+                        deleteLatch.countDown();
+                    }
+                }
+            });
+
+            // Cảnh báo lần 1 (thời hạn 1 tuần / 7 ngày)
+            var warn1 = adminAccount.warnUser("BIDDER-01", "Spam đặt giá ảo");
+            assertFalse(warn1.deleted());
+            assertEquals("WARNED", warn1.actionTaken());
+
+            assertTrue(warnLatch.await(5, TimeUnit.SECONDS), "Người bị cảnh báo phải nhận được thông báo Realtime ngay!");
+            assertTrue(warnPush.get().getMessage().contains("1 tuần"));
+            assertTrue(warnPush.get().getMessage().contains("XÓA VĨNH VIỄN"));
+
+            // Xác nhận danh sách người dùng của Admin hiển thị 1 cảnh báo đang hiệu lực
+            var bidderEntry = adminAccount.getAdminUsers().stream()
+                    .filter(u -> "BIDDER-01".equals(u.userId())).findFirst().orElseThrow();
+            assertEquals(1, bidderEntry.activeWarnings());
+
+            // Cảnh báo lần 2 trong thời hạn 7 ngày -> XÓA TÀI KHOẢN VĨNH VIỄN
+            var warn2 = adminAccount.warnUser("BIDDER-01", "Tái phạm phá giá phiên đấu giá");
+            assertTrue(warn2.deleted());
+            assertEquals("DELETED_PERMANENTLY", warn2.actionTaken());
+
+            assertTrue(deleteLatch.await(5, TimeUnit.SECONDS), "Người bị xóa do tái phạm lần 2 phải nhận thông báo!");
+            assertTrue(deletePush.get().getMessage().contains("XÓA VĨNH VIỄN"));
+            assertTrue(new UserDAO().findById("BIDDER-01").isEmpty());
+
+            // Tài khoản đã bị xóa không thể đăng nhập lại nữa
+            assertFalse(bidderClient.sendRequest(SocketRequest.of(ActionType.LOGIN)
+                    .putPayload("username", "minh_bidder")
+                    .putPayload("password", "Password123!")).isSuccess());
+
+            // Admin xóa trực tiếp Seller -> Seller biến mất khỏi CSDL và không thể đăng nhập lại
+            adminAccount.deleteUser("SELLER-01", "Bán vật phẩm vi phạm");
+            assertTrue(new UserDAO().findById("SELLER-01").isEmpty());
+            assertFalse(sellerClient.sendRequest(SocketRequest.of(ActionType.LOGIN)
+                    .putPayload("username", "shop_seller")
+                    .putPayload("password", "Password123!")).isSuccess());
+
+            // Không được phép tự xóa tài khoản Admin BIDION
+            assertThrows(IOException.class, () -> adminAccount.deleteUser("ADMIN-BIDION", "Test"));
+        }
+    }
+
+    @Test
+    @DisplayName("8. Admin gỡ cảnh báo: xóa cảnh báo hiệu lực, gửi thông báo cho user và reset mốc tính vi phạm lần 2")
+    void adminCanClearUserWarningsResettingStrikeCount() throws Exception {
+        try (AuctionSocketClient bidderClient = connectAndLogin("minh_bidder", "Password123!");
+             AuctionSocketClient adminClient = connectAndLogin("BIDION", "123")) {
+
+            AccountClientService adminAccount = new AccountClientService(adminClient);
+            AccountClientService bidderAccount = new AccountClientService(bidderClient);
+
+            // Bidder không được gọi API gỡ cảnh báo
+            assertThrows(IOException.class, () -> bidderAccount.clearUserWarnings("BIDDER-01"));
+
+            CountDownLatch clearedLatch = new CountDownLatch(1);
+            AtomicReference<SocketResponse> clearedPush = new AtomicReference<>();
+            bidderClient.addRealtimeListener(resp -> {
+                if (resp != null && resp.getAction() == ActionType.NOTIFY_UPDATE
+                        && "WARNING_CLEARED".equals(resp.getData().get("eventType"))) {
+                    clearedPush.set(resp);
+                    clearedLatch.countDown();
+                }
+            });
+
+            // Cảnh báo lần 1 -> activeWarnings == 1
+            var warn1 = adminAccount.warnUser("BIDDER-01", "Cảnh báo nhầm");
+            assertFalse(warn1.deleted());
+            var afterWarn1 = adminAccount.getAdminUsers().stream()
+                    .filter(u -> "BIDDER-01".equals(u.userId())).findFirst().orElseThrow();
+            assertEquals(1, afterWarn1.activeWarnings());
+
+            // Admin gỡ cảnh báo -> activeWarnings về 0 & user nhận thông báo Realtime
+            String clearMsg = adminAccount.clearUserWarnings("BIDDER-01");
+            assertTrue(clearMsg.contains("gỡ"), clearMsg);
+            assertTrue(clearedLatch.await(5, TimeUnit.SECONDS), "Người dùng phải nhận được thông báo đã gỡ cảnh báo!");
+            assertNotNull(clearedPush.get());
+
+            var afterClear = adminAccount.getAdminUsers().stream()
+                    .filter(u -> "BIDDER-01".equals(u.userId())).findFirst().orElseThrow();
+            assertEquals(0, afterClear.activeWarnings());
+
+            // Gỡ lại khi đã không còn cảnh báo -> phản hồi idempotent rõ ràng
+            String repeatMsg = adminAccount.clearUserWarnings("BIDDER-01");
+            assertTrue(repeatMsg.contains("không có cảnh báo"), repeatMsg);
+
+            // Cảnh báo lại sau khi đã gỡ -> tính là cảnh báo lần 1 (KHÔNG xóa tài khoản)
+            var warnAfterClear = adminAccount.warnUser("BIDDER-01", "Vi phạm mới sau khi đã gỡ");
+            assertFalse(warnAfterClear.deleted(), "Sau khi gỡ cảnh báo, lần cảnh báo kế tiếp không được xóa tài khoản!");
+            assertEquals("WARNED", warnAfterClear.actionTaken());
+            assertTrue(new UserDAO().findById("BIDDER-01").isPresent());
+        }
+    }
+
+    @Test
+    @DisplayName("9. Admin xóa phiên đấu giá: hoàn trả tiền cọc đang phong tỏa cho Bidder, xóa khỏi DB và broadcast AUCTION_DELETED")
+    void adminCanDeleteAuctionReleasingEscrowAndBroadcastingRemoval() throws Exception {
+        try (AuctionSocketClient sellerClient = connectAndLogin("shop_seller", "Password123!");
+             AuctionSocketClient bidderClient = connectAndLogin("minh_bidder", "Password123!");
+             AuctionSocketClient adminClient = connectAndLogin("BIDION", "123")) {
+
+            AccountClientService adminAccount = new AccountClientService(adminClient);
+            AccountClientService bidderAccount = new AccountClientService(bidderClient);
+            AccountClientService sellerAccount = new AccountClientService(sellerClient);
+
+            // Seller gửi sản phẩm & Admin duyệt mở bán
+            SocketResponse created = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
+                    .putPayload("title", "AWP | Dragon Lore Test Delete")
+                    .putPayload("category", "ART")
+                    .putPayload("startingPrice", 7_000_000.0)
+                    .putPayload("minIncrement", 500_000.0));
+            assertTrue(created.isSuccess(), created.getMessage());
+            String auctionId = approvePendingByAdmin(String.valueOf(created.getData().get("pendingId")));
+
+            // Bidder đặt giá 8,000,000 -> bị phong tỏa 8,000,000
+            SocketResponse bidResp = bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auctionId)
+                    .putPayload("amount", 8_000_000.0));
+            assertTrue(bidResp.isSuccess(), bidResp.getMessage());
+            var walletBeforeDelete = bidderAccount.getWallet();
+            assertEquals(8_000_000.0, walletBeforeDelete.heldBalance(), 0.01);
+            assertEquals(2_000_000.0, walletBeforeDelete.availableBalance(), 0.01);
+
+            // Bidder không có quyền xóa phiên đấu giá
+            assertThrows(IOException.class, () -> bidderAccount.deleteAuction(auctionId, "Không có quyền"));
+
+            // Lắng nghe broadcast AUCTION_DELETED trên Bidder client
+            CountDownLatch deletedBroadcastLatch = new CountDownLatch(1);
+            AtomicReference<SocketResponse> deletedBroadcast = new AtomicReference<>();
+            bidderClient.addRealtimeListener(resp -> {
+                if (resp != null && resp.getAction() == ActionType.STATUS_UPDATE
+                        && "AUCTION_DELETED".equals(resp.getData().get("eventType"))
+                        && auctionId.equals(resp.getAuctionId())) {
+                    deletedBroadcast.set(resp);
+                    deletedBroadcastLatch.countDown();
+                }
+            });
+
+            // Admin xem danh sách phiên đấu giá và xóa phiên này
+            var adminAuctions = adminAccount.getAllAuctionsForAdmin();
+            assertEquals(1, adminAuctions.size());
+            assertEquals(auctionId, adminAuctions.get(0).auctionId());
+
+            String delMsg = adminAccount.deleteAuction(auctionId, "Sản phẩm vi phạm quy định sàn");
+            assertTrue(delMsg.contains(auctionId), delMsg);
+
+            // Client nhận broadcast AUCTION_DELETED realtime
+            assertTrue(deletedBroadcastLatch.await(5, TimeUnit.SECONDS),
+                    "Các client phải nhận được broadcast STATUS_UPDATE (AUCTION_DELETED) để gỡ phiên khỏi sàn!");
+            assertNotNull(deletedBroadcast.get());
+
+            // Phiên bị xóa hoàn toàn khỏi DB và GET_AUCTIONS trả 0
+            assertTrue(new AuctionDAO().findById(auctionId).isEmpty());
+            assertEquals(0, ((Number) bidderClient.sendRequest(SocketRequest.of(ActionType.GET_AUCTIONS))
+                    .getData().get("total")).intValue());
+
+            // Tiền cọc đang phong tỏa của Bidder được giải phóng hoàn toàn về 0
+            var walletAfterDelete = bidderAccount.getWallet();
+            assertEquals(0.0, walletAfterDelete.heldBalance(), 0.01);
+            assertEquals(walletAfterDelete.balance(), walletAfterDelete.availableBalance(), 0.01);
+
+            // Seller nhận thông báo phiên đấu giá đã bị Admin xóa kèm lý do
+            var sellerNotifs = sellerAccount.getNotifications();
+            assertTrue(sellerNotifs.items().stream()
+                    .anyMatch(n -> n.message().contains("AWP | Dragon Lore Test Delete")
+                            && n.message().contains("vi phạm quy định")));
         }
     }
 }
