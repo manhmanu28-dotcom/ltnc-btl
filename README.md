@@ -80,6 +80,8 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
     3. Thiết lập **Tên đăng nhập**, **Mật khẩu**, **Xác nhận mật khẩu** (`REGISTER`) để hoàn tất tạo tài khoản.
   - **Quên mật khẩu (`Email → OTP → Đặt mật khẩu mới`)**:
     - Tách biệt hoàn toàn mục đích OTP (`Purpose.RESET_PASSWORD` so với `Purpose.REGISTER`), gồm 3 bước `REQUEST_PASSWORD_RESET_OTP` → `VERIFY_PASSWORD_RESET_OTP` → `RESET_PASSWORD`, chỉ đổi được mật khẩu khi xác minh đúng OTP gửi về email đã đăng ký.
+  - **Bảo mật 1 phiên duy nhất (Ép đăng xuất khi có 2 thiết bị cùng đăng nhập 1 tài khoản)**:
+    - Khi thiết bị thứ 2 đăng nhập thành công vào một tài khoản đang hoạt động trên thiết bị thứ 1, Server tự động đồng bộ qua `SocketBroadcastManager.replaceExistingUserSessions(...)`, lập tức đẩy thông báo Realtime `NOTIFY_UPDATE` (`eventType="SESSION_REPLACED"`), tước quyền xác thực & gỡ mọi phòng theo dõi của thiết bị cũ. Thiết bị cũ tự động đăng xuất ngay về màn hình đăng nhập kèm thông báo rõ ràng.
   - Băm mật khẩu bằng **PBKDF2-HMAC-SHA256** (`600.000` vòng lặp + salt ngẫu nhiên 16 byte) tại `PasswordUtil`; chặn đăng nhập khi tài khoản bị khóa (`is_locked = 1`).
 - **Hồ sơ cá nhân, Chuyển đổi vai trò chuyên nghiệp (`BIDDER` ↔ `SELLER`) & Giao diện riêng theo vai trò:**
   - **Ô tài khoản gộp Dropdown trên thanh điều hướng** (`MenuButton` có avatar chữ cái, tên, nhãn vai trò, mũi tên tam giác chỉ xuống `▾` và mục **Đăng xuất chữ màu đỏ** nổi bật) cho phép truy cập nhanh Hồ sơ, chuyển nhanh vai trò 1 chạm, mở Ví tiền hoặc Đăng xuất.
@@ -426,6 +428,7 @@ classDiagram
         +sendToUser(String, SocketResponse) void
         +sendToRole(String, SocketResponse) void
         +forceLogoutUser(String) void
+        +replaceExistingUserSessions(String, ClientHandler, String) int
     }
 
     class AuctionSocketClient {
@@ -578,14 +581,14 @@ Client và Server trao đổi các bản tin **JSON 1 dòng (Single-line JSON)**
 
 | `ActionType` | Hướng truyền | Mô tả chức năng |
 | :--- | :--- | :--- |
-| `PING` | Client → Server | Kiểm tra kết nối, Server trả về `PONG`, `clientId`, `auctionCount`, `connectedClients`. |
+| `PING` | Client → Server | Kiểm tra kết nối, Server trả về `PONG`, `clientId`, `auctionCount`, `connectedClients`, `protocolVersion` và `supportedActions`. |
 | `REQUEST_REGISTER_OTP` | Client → Server | Đăng ký Bước 1: gửi mã OTP 6 chữ số đến đúng email người dùng nhập. |
 | `VERIFY_REGISTER_OTP` | Client → Server | Đăng ký Bước 2: xác minh chính xác mã OTP, cấp `verificationToken` dùng 1 lần để qua bước đặt mật khẩu. |
 | `REGISTER` | Client → Server | Đăng ký Bước 3: thiết lập `username`, `password` kèm `email` & `verificationToken` (hoặc `otpCode`) để tạo tài khoản. |
 | `REQUEST_PASSWORD_RESET_OTP` | Client → Server | Quên mật khẩu Bước 1: kiểm tra email tài khoản và gửi mã OTP khôi phục 6 chữ số. |
 | `VERIFY_PASSWORD_RESET_OTP` | Client → Server | Quên mật khẩu Bước 2: xác minh OTP khôi phục và cấp `resetToken` dùng 1 lần. |
 | `RESET_PASSWORD` | Client → Server | Quên mật khẩu Bước 3: cập nhật `newPassword` (hash PBKDF2) với `email` & `resetToken`. |
-| `LOGIN` | Client → Server | Đăng nhập bằng `username`, `password`; trả về thông tin người dùng, vai trò, số dư ví và số thông báo chưa đọc. |
+| `LOGIN` | Client → Server | Đăng nhập bằng `username`, `password`; tự động ép đăng xuất thiết bị cũ đang đăng nhập cùng tài khoản (`SESSION_REPLACED`), trả về thông tin người dùng, vai trò, số dư ví, `unreadNotifications` và `replacedSessions`. |
 | `LOGOUT` | Client → Server | Đăng xuất khỏi phiên làm việc hiện tại. |
 | `GET_PROFILE` | Client → Server | Lấy hồ sơ cá nhân, vai trò, số dư ví, người theo dõi, danh sách sản phẩm đã đăng bán & số thông báo chưa đọc. |
 | `UPDATE_PROFILE` | Client → Server | Cập nhật `displayName`, `email`, `phone`, `bio` của người dùng hiện tại. |
@@ -616,7 +619,7 @@ Client và Server trao đổi các bản tin **JSON 1 dòng (Single-line JSON)**
 | `ADMIN_DELETE_AUCTION` | Client → Server | *(Chỉ Admin)* Xóa phiên đấu giá khỏi sàn: tự động hủy phiên để hoàn trả tiền cọc đang phong tỏa (`heldBalance`) cho Bidder, xóa khỏi CSDL, báo cho Seller và broadcast `STATUS_UPDATE` (`AUCTION_DELETED`). |
 | `BID_UPDATE` | Server → Client | Realtime Push khi có lượt đặt giá mới (kèm `timeExtended`, `newEndTime`, `transaction`). |
 | `STATUS_UPDATE` | Server → Client | Realtime Push khi phiên đổi trạng thái, có phiên mới được Admin duyệt mở bán (`AUCTION_CREATED`) hoặc bị Admin xóa (`AUCTION_DELETED`). |
-| `NOTIFY_UPDATE` | Server → Client | Realtime Push thông báo trực tiếp tới người dùng: sản phẩm mới từ Seller theo dõi, đơn chờ duyệt mới cho Admin (`PENDING_AUCTION_SUBMITTED`), kết quả duyệt/từ chối, cảnh báo 7 ngày (`ADMIN_WARNING`), gỡ cảnh báo (`WARNING_CLEARED`) hoặc thông báo xóa tài khoản (`ACCOUNT_DELETED`). |
+| `NOTIFY_UPDATE` | Server → Client | Realtime Push thông báo trực tiếp tới người dùng: sản phẩm mới từ Seller theo dõi, đơn chờ duyệt mới cho Admin (`PENDING_AUCTION_SUBMITTED`), kết quả duyệt/từ chối, cảnh báo 7 ngày (`ADMIN_WARNING`), gỡ cảnh báo (`WARNING_CLEARED`), xóa tài khoản (`ACCOUNT_DELETED`) hoặc ép đăng xuất khi có thiết bị khác đăng nhập (`SESSION_REPLACED`). |
 | `ERROR` | Server → Client | Phản hồi lỗi khi bản tin thiếu `action` hoặc dữ liệu không hợp lệ (luôn giữ nguyên `requestId`). |
 
 Ví dụ bản tin `PLACE_BID` (Client → Server):
@@ -646,28 +649,24 @@ Ví dụ bản tin `PLACE_BID` (Client → Server):
 2. Khi triển khai Server trên Cloud (Railway/Render), thiết lập các biến môi trường:
    `AUCTION_SMTP_HOST`, `AUCTION_SMTP_PORT`, `AUCTION_SMTP_USER`, `AUCTION_SMTP_PASSWORD`, `AUCTION_SMTP_FROM`.
 
-### Bước 2: Chạy Server & Client bằng script `run.ps1` (khuyến nghị trên Windows)
+### Bước 2: Chạy Client kết nối trực tiếp Server công khai bằng `run.ps1` (khuyến nghị trên Windows)
 
-Mở PowerShell tại thư mục `ltnc-btl/`:
+Hệ thống đã **loại bỏ chế độ server cục bộ mặc định** và hợp nhất kết nối vào **1 máy chủ công khai duy nhất** (cấu hình trong `auction-server.properties`, mặc định `mainline.proxy.rlwy.net:55437`). Mở PowerShell tại thư mục `ltnc-btl/`:
 
-- **Chạy Server cục bộ (mặc định lắng nghe `0.0.0.0:8888`, lưu dữ liệu bền vững tại `~/.bidion/auction.db` hoặc Cloud DB nếu có `db.properties` / `AUCTION_DB_URL`):**
-
-```powershell
-# Chạy Server cục bộ / LAN
-powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Server -Port 8888
-
-# Chạy Server mở công khai cho máy khác Wi-Fi / 4G (Pinggy SSH Tunnel)
-powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Server -Public
-```
-
-- **Chạy Client:**
+- **Chạy Client (kết nối thẳng Server công khai — không cần chạy Server trên máy cá nhân):**
 
 ```powershell
-# Chạy Client kết nối Server mặc định (trong auction-server.properties)
+# Chạy Client kết nối trực tiếp Server công khai trong auction-server.properties
 powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Client
 
-# Chạy Client trỏ trực tiếp vào Server cục bộ hoặc máy trong LAN
-powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Client -Server 127.0.0.1:8888
+# (Tùy chọn) Trỏ Client sang một địa chỉ Server công khai khác
+powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Client -Server <public-host>:<port>
+```
+
+- **Chạy Server ở chế độ công khai (`--public`, nếu muốn tự host 1 máy chủ công khai qua Pinggy SSH Tunnel hoặc deploy Docker/Railway):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run.ps1 -Mode Server -Public
 ```
 
 - **Chạy chế độ Demo / Preview:**
@@ -690,7 +689,7 @@ mvn javafx:run "-Djavafx.args=--preview"
 
 ### Lưu ý về dữ liệu, Cloud Server & tài khoản Admin mặc định
 
-- **Chạy chung không cần mở Server trên từng máy (Cloud Deployment):** Khi Server được triển khai trên Cloud (Railway/Render với `Dockerfile` có sẵn) cùng các biến môi trường `AUCTION_SMTP_*` và địa chỉ server mặc định được cấu hình sẵn trong `auction-server.properties`, các máy thành viên chỉ cần chạy duy nhất lệnh `.\run.ps1 -Mode Client` để vào thẳng hệ thống dùng chung đầy đủ chức năng.
+- **Chạy chung trên 1 Server công khai duy nhất (Railway Cloud Deployment):** Toàn bộ Client kết nối trực tiếp đến `auction-server.properties` (`mainline.proxy.rlwy.net:55437`). Sau khi merge code mới vào nhánh `main`, hãy đảm bảo dịch vụ trên Railway đã **Redeploy** bản build mới nhất từ `Dockerfile` (cùng các biến môi trường `AUCTION_SMTP_*`) để toàn bộ tính năng Admin, OTP và ép đăng xuất đa thiết bị đồng bộ 100%.
 - **Tài khoản Admin mặc định:** Server tự động khởi tạo sẵn tài khoản Quản trị viên **`BIDION`** (mật khẩu **`123`**) khi khởi động để duyệt hàng đợi sản phẩm và kiểm duyệt người dùng/phiên đấu giá.
 - **Dữ liệu bền vững & Cloud DB:** Hệ thống ưu tiên kết nối Cloud PostgreSQL/MySQL nếu có `AUCTION_DB_URL` hoặc file cục bộ `db.properties` (xem mẫu `db.properties.example`). Nếu không, dữ liệu được lưu cố định ngoài thư mục Git tại `C:\Users\<TenUser>\.bidion\auction.db`, nên commit/pull/clone mới sẽ không mất dữ liệu.
 - **Lỗi JavaFX trong IDE:** Nếu bấm Run trực tiếp `ClientApplication.java` bị báo `Error: JavaFX runtime components are missing`, hãy chạy bằng `.\run.ps1 Client`, Maven `javafx:run`, hoặc thêm `--module-path` + `--add-modules javafx.controls,javafx.fxml` vào Run Configuration.
@@ -712,6 +711,8 @@ mvn javafx:run "-Djavafx.args=--preview"
    - Tại tab **Người dùng & Cảnh báo**: gửi cảnh báo lần 1 tới một Seller/Bidder → kiểm tra banner & thông báo ghi rõ thời hạn **1 tuần** và cảnh báo tái phạm lần 2 bị **XÓA VĨNH VIỄN**.
    - Bấm **✓ Gỡ cảnh báo** → xác nhận số cảnh báo quay về `0/2` và người dùng nhận thông báo đã gỡ. Thử cảnh báo lại 2 lần liên tiếp trong hạn 7 ngày → lần 2 tự động xóa vĩnh viễn tài khoản và đá ra màn hình đăng nhập.
    - Tại tab **Quản lý phiên đấu giá**: xóa một phiên đang có Bidder đặt giá → xác nhận phiên biến mất realtime khỏi sàn của mọi Client và tiền cọc (`heldBalance`) của Bidder được giải phóng hoàn toàn.
+5. **Ép đăng xuất khi có 2 thiết bị cùng đăng nhập 1 tài khoản (`SESSION_REPLACED`):**
+   - Đăng nhập tài khoản bất kỳ trên thiết bị/cửa sổ 1 → mở thiết bị/cửa sổ 2 đăng nhập cùng tài khoản đó → thiết bị 1 lập tức bị đăng xuất tự động về màn hình đăng nhập kèm thông báo đỏ ghi rõ tài khoản vừa đăng nhập ở thiết bị khác, trong khi thiết bị 2 tiếp tục sử dụng bình thường.
 
 ---
 
@@ -723,7 +724,7 @@ Hệ thống sử dụng **JUnit 5 (`junit-jupiter 5.10.0`)** và GitHub Actions
 | :--- | :---: | :--- |
 | [`AuctionConcurrencyTest`](src/test/java/com/auction/server/AuctionConcurrencyTest.java) | 12 | Đa hình OOP & `ItemFactory`, State Machine (`OPEN → RUNNING → FINISHED → PAID / CANCELED`), 50 luồng đặt cùng mức giá, 100 luồng cạnh tranh, Anti-sniping, Auto-Bid `PriorityQueue` & fallback khi hết số dư, Escrow Hold đa phiên, 80-thread stress test đa phiên, `AuctionSnapshot`, chặn `NaN`/`Infinity` và cô lập lỗi Lifecycle Monitor. |
 | [`SharedServerConnectivityTest`](src/test/java/com/auction/server/SharedServerConnectivityTest.java) | 9 | Parse `ServerEndpoint`, trích xuất URL Pinggy/ngrok từ log tunnel, UDP LAN Discovery & khử trùng lặp card mạng ảo, `GlobalServerRegistry` (ONLINE/OFFLINE), gộp 3 nguồn Server, `HostedServerManager` và đồng bộ realtime giữa 2 Client chung 1 Server (qua hàng đợi duyệt Admin). |
-| [`AccountWalletSocialTest`](src/test/java/com/auction/server/AccountWalletSocialTest.java) | 9 | Đăng ký 3 bước Email → OTP → Mật khẩu (kể cả 5 người dùng song song), hồ sơ & chuyển vai trò `BIDDER ↔ SELLER`, Seller Profile + theo dõi + `NOTIFY_UPDATE` tức thời, Ví Nạp/Rút 3 cột & Escrow Hold, Quên mật khẩu 3 bước OTP, Hàng đợi duyệt Admin (`BIDION/123`), Cảnh báo 7 ngày (lần 2 xóa vĩnh viễn) & xóa tài khoản trực tiếp, Gỡ cảnh báo reset mốc vi phạm, và Xóa phiên đấu giá giải phóng tiền cọc + broadcast `AUCTION_DELETED`. |
+| [`AccountWalletSocialTest`](src/test/java/com/auction/server/AccountWalletSocialTest.java) | 10 | Đăng ký 3 bước Email → OTP → Mật khẩu (kể cả 5 người dùng song song), hồ sơ & chuyển vai trò `BIDDER ↔ SELLER`, Seller Profile + theo dõi + `NOTIFY_UPDATE` tức thời, Ví Nạp/Rút 3 cột & Escrow Hold, Quên mật khẩu 3 bước OTP, Hàng đợi duyệt Admin (`BIDION/123`), Cảnh báo 7 ngày (lần 2 xóa vĩnh viễn) & xóa tài khoản trực tiếp, Gỡ cảnh báo reset mốc vi phạm, Xóa phiên đấu giá giải phóng tiền cọc + broadcast `AUCTION_DELETED`, và Ép đăng xuất thiết bị cũ khi 2 thiết bị cùng đăng nhập 1 tài khoản (`SESSION_REPLACED`). |
 | [`PersistenceDAOTest`](src/test/java/com/auction/server/PersistenceDAOTest.java) | 6 | CRUD & đa hình `ItemDAO`, `AuctionDAO`, `BidDAO`, hỗ trợ đa hệ CSDL SQLite/PostgreSQL/MySQL, kiểm chứng `UserDAO.save()` không kích hoạt `ON DELETE CASCADE`, tự động gộp DB cũ và khôi phục nguyên vẹn sau khởi động lại Server. |
 | [`AuthenticationFlowTest`](src/test/java/com/auction/client/AuthenticationFlowTest.java) | 6 | Đăng ký xác minh OTP email bắt buộc (chặn thiếu/sai OTP), đăng nhập bền vững qua khởi động lại Server & SQLite, chặn trùng tài khoản, validate đầu vào, khóa tài khoản bởi Admin, chặn bỏ qua đăng nhập hoặc đặt giá sau `LOGOUT`. |
 | [`SocketNetworkAndAlgorithmTest`](src/test/java/com/auction/server/SocketNetworkAndAlgorithmTest.java) | 5 | Serialize/Deserialize JSON 1 dòng, điều phối `ClientHandler` (`LOGIN`, `PLACE_BID`, `AUTO_BID`, bắt lỗi), End-to-End `AuctionServer` & Realtime Broadcast, giữ nguyên `requestId` khi nhận action không hỗ trợ và xử lý timeout/ERROR sạch từ server cũ. |
@@ -732,7 +733,7 @@ Hệ thống sử dụng **JUnit 5 (`junit-jupiter 5.10.0`)** và GitHub Actions
 | [`SkinCatalogTest`](src/test/java/com/auction/client/SkinCatalogTest.java) | 3 | Nạp `skin-catalog.json`, tìm kiếm theo tên/nhóm và kiểm tra đường dẫn ảnh tài nguyên. |
 | [`AuctionRoomCountdownTest`](src/test/java/com/auction/client/AuctionRoomCountdownTest.java) | 2 | Tính toán thời gian đếm ngược chính xác theo `AuctionRoomSnapshot`. |
 
-Chạy toàn bộ **59 Unit/Integration Test** bằng Maven:
+Chạy toàn bộ **60 Unit/Integration Test** bằng Maven:
 
 ```bash
 mvn -B clean test

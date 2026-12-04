@@ -34,6 +34,9 @@ public class SocketBroadcastManager implements AuctionObserver {
     // Bản đồ ánh xạ: auctionId -> Tập hợp các Client đang mở xem trực tiếp phiên đấu giá đó
     private final Map<String, Set<ClientHandler>> auctionWatchers;
 
+    // Khóa đồng bộ khi chuyển phiên đăng nhập duy nhất trên mỗi tài khoản (chống race condition)
+    private final Object sessionLock = new Object();
+
     public SocketBroadcastManager() {
         this.connectedClients = new CopyOnWriteArraySet<>();
         this.auctionWatchers = new ConcurrentHashMap<>();
@@ -221,16 +224,69 @@ public class SocketBroadcastManager implements AuctionObserver {
     }
 
     /**
+     * Khóa dùng để đồng bộ hóa đăng nhập 1 thiết bị / 1 phiên duy nhất cho mỗi tài khoản.
+     */
+    public Object getSessionLock() {
+        return sessionLock;
+    }
+
+    /**
      * Hủy trạng thái đăng nhập trên mọi kết nối đang hoạt động của một người dùng (khi bị Admin xóa tài khoản).
      */
     public void forceLogoutUser(String userId) {
         if (userId == null || userId.isBlank()) {
             return;
         }
-        for (ClientHandler client : this.connectedClients) {
-            if (userId.equals(client.getAuthenticatedUserId())) {
-                client.clearAuthenticationState();
+        synchronized (sessionLock) {
+            for (ClientHandler client : this.connectedClients) {
+                if (userId.equals(client.getAuthenticatedUserId())) {
+                    client.clearAuthenticationState();
+                    removeClientFromAllWatchers(client);
+                }
             }
+        }
+    }
+
+    /**
+     * Khi một thiết bị mới đăng nhập vào cùng một tài khoản, lập tức gửi thông báo SESSION_REPLACED
+     * và ép đăng xuất (xóa trạng thái xác thực + rời mọi phòng theo dõi) tất cả các thiết bị cũ.
+     *
+     * @return Số phiên thiết bị cũ đã bị ép đăng xuất.
+     */
+    public int replaceExistingUserSessions(String userId, ClientHandler newSession, String reason) {
+        if (userId == null || userId.isBlank()) {
+            return 0;
+        }
+        String notice = (reason == null || reason.isBlank())
+                ? "Tài khoản của bạn vừa được đăng nhập trên một thiết bị khác. Phiên làm việc trên thiết bị này đã bị đăng xuất tự động."
+                : reason;
+        SocketResponse kickResponse = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", notice)
+                .putData("eventType", "SESSION_REPLACED")
+                .putData("reason", notice);
+        String jsonLine = kickResponse.toJson();
+
+        int replaced = 0;
+        synchronized (sessionLock) {
+            for (ClientHandler client : this.connectedClients) {
+                if (client == newSession) {
+                    continue;
+                }
+                if (userId.equals(client.getAuthenticatedUserId())) {
+                    if (!client.sendJsonLine(jsonLine)) {
+                        unregisterClient(client);
+                    }
+                    client.clearAuthenticationState();
+                    removeClientFromAllWatchers(client);
+                    replaced++;
+                }
+            }
+        }
+        return replaced;
+    }
+
+    private void removeClientFromAllWatchers(ClientHandler client) {
+        for (Set<ClientHandler> watchers : this.auctionWatchers.values()) {
+            watchers.remove(client);
         }
     }
 }

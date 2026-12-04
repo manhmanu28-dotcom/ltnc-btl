@@ -621,14 +621,19 @@ class AccountWalletSocialTest {
             AccountClientService bidderAccount = new AccountClientService(bidderClient);
             AccountClientService sellerAccount = new AccountClientService(sellerClient);
 
-            // Seller gửi sản phẩm & Admin duyệt mở bán
+            // Seller gửi sản phẩm & Admin duyệt mở bán ngay bằng phiên Admin hiện tại
             SocketResponse created = sellerClient.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
                     .putPayload("title", "AWP | Dragon Lore Test Delete")
                     .putPayload("category", "ART")
                     .putPayload("startingPrice", 7_000_000.0)
                     .putPayload("minIncrement", 500_000.0));
             assertTrue(created.isSuccess(), created.getMessage());
-            String auctionId = approvePendingByAdmin(String.valueOf(created.getData().get("pendingId")));
+            SocketResponse approvedResp = adminClient.sendRequest(SocketRequest.of(ActionType.ADMIN_APPROVE_AUCTION)
+                    .putPayload("pendingId", String.valueOf(created.getData().get("pendingId"))));
+            assertTrue(approvedResp.isSuccess(), approvedResp.getMessage());
+            @SuppressWarnings("unchecked")
+            Map<String, Object> approvedAuctionDto = (Map<String, Object>) approvedResp.getData().get("auction");
+            String auctionId = String.valueOf(approvedAuctionDto.get("auctionId"));
 
             // Bidder đặt giá 8,000,000 -> bị phong tỏa 8,000,000
             SocketResponse bidResp = bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auctionId)
@@ -681,6 +686,61 @@ class AccountWalletSocialTest {
             assertTrue(sellerNotifs.items().stream()
                     .anyMatch(n -> n.message().contains("AWP | Dragon Lore Test Delete")
                             && n.message().contains("vi phạm quy định")));
+        }
+    }
+
+    @Test
+    @DisplayName("10. Bảo mật 1 phiên duy nhất: 2 thiết bị cùng đăng nhập 1 tài khoản -> ép buộc đăng xuất thiết bị cũ tức thời")
+    void secondDeviceLoginForcesFirstDeviceLogoutAndRevokesAccess() throws Exception {
+        try (AuctionSocketClient device1 = new AuctionSocketClient("127.0.0.1", server.getLocalPort());
+             AuctionSocketClient device2 = new AuctionSocketClient("127.0.0.1", server.getLocalPort())) {
+            device1.connect();
+            device2.connect();
+
+            // Thiết bị 1 đăng nhập thành công (chưa thay thế phiên nào)
+            SocketResponse login1 = device1.sendRequest(SocketRequest.of(ActionType.LOGIN)
+                    .putPayload("username", "minh_bidder")
+                    .putPayload("password", "Password123!"));
+            assertTrue(login1.isSuccess(), login1.getMessage());
+            assertEquals(0, ((Number) login1.getData().get("replacedSessions")).intValue());
+
+            AccountClientService accountDevice1 = new AccountClientService(device1);
+            assertEquals("minh_bidder", accountDevice1.getProfile().username());
+
+            // Đăng ký lắng nghe sự kiện SESSION_REPLACED trên Thiết bị 1
+            CountDownLatch kickedLatch = new CountDownLatch(1);
+            AtomicReference<SocketResponse> kickedPush = new AtomicReference<>();
+            device1.addRealtimeListener(resp -> {
+                if (resp != null && resp.getAction() == ActionType.NOTIFY_UPDATE
+                        && "SESSION_REPLACED".equals(resp.getData().get("eventType"))) {
+                    kickedPush.set(resp);
+                    kickedLatch.countDown();
+                }
+            });
+
+            // Thiết bị 2 đăng nhập cùng tài khoản minh_bidder -> tự động ép đăng xuất Thiết bị 1
+            SocketResponse login2 = device2.sendRequest(SocketRequest.of(ActionType.LOGIN)
+                    .putPayload("username", "minh_bidder")
+                    .putPayload("password", "Password123!"));
+            assertTrue(login2.isSuccess(), login2.getMessage());
+            assertEquals(1, ((Number) login2.getData().get("replacedSessions")).intValue());
+
+            // Thiết bị 1 nhận ngay thông báo SESSION_REPLACED realtime
+            assertTrue(kickedLatch.await(5, TimeUnit.SECONDS),
+                    "Thiết bị cũ phải nhận được thông báo SESSION_REPLACED ngay khi thiết bị mới đăng nhập cùng tài khoản!");
+            assertNotNull(kickedPush.get());
+            assertTrue(kickedPush.get().getMessage().contains("thiết bị khác"));
+            assertTrue(kickedPush.get().getMessage().contains("đăng xuất"));
+
+            // Thiết bị 1 bị tước hoàn toàn quyền truy cập trên Server (mọi lệnh xác thực đều bị từ chối)
+            assertThrows(IOException.class, accountDevice1::getProfile);
+            assertThrows(IOException.class, () -> accountDevice1.deposit(1_000_000.0, "Thử nạp sau khi bị đá"));
+
+            // Thiết bị 2 hoạt động hoàn toàn bình thường
+            AccountClientService accountDevice2 = new AccountClientService(device2);
+            assertEquals("minh_bidder", accountDevice2.getProfile().username());
+            var walletAfter = accountDevice2.deposit(1_000_000.0, "Nạp trên thiết bị mới");
+            assertEquals(11_000_000.0, walletAfter.balance(), 0.01);
         }
     }
 }

@@ -13,18 +13,18 @@ import java.util.Properties;
 import java.util.prefs.Preferences;
 
 /**
- * ConnectionPreferences: Nạp địa chỉ máy chủ dùng chung cho toàn bộ Client.
+ * ConnectionPreferences: Nạp địa chỉ máy chủ công khai dùng chung cho toàn bộ Client (không dùng server cục bộ).
  *
  * Thứ tự ưu tiên khi khởi động:
- * 1. Tham số dòng lệnh --server=host:port (vd: .\run.cmd Client -Server host:port)
+ * 1. Tham số dòng lệnh --server=host:port (vd: .\run.ps1 -Mode Client -Server host:port)
  * 2. Biến hệ thống -Dauction.server=host:port hoặc biến môi trường AUCTION_SERVER
- * 3. Tệp cấu hình chung auction-server.properties (nếu cấu hình địa chỉ Cloud dùng chung)
- * 4. Địa chỉ máy chủ đã kết nối thành công gần nhất (lưu trong Preferences)
- * 5. Mặc định 127.0.0.1:8888
+ * 3. Tệp cấu hình chung auction-server.properties (địa chỉ Cloud Server công khai)
+ * 4. Địa chỉ máy chủ công khai đã kết nối gần nhất (lưu trong Preferences, bỏ qua loopback cục bộ)
+ * 5. Mặc định máy chủ công khai BIDION Cloud (mainline.proxy.rlwy.net:55437)
  */
 public final class ConnectionPreferences {
 
-    public static final ServerEndpoint DEFAULT_ENDPOINT = new ServerEndpoint("127.0.0.1", AuctionServer.DEFAULT_PORT);
+    public static final ServerEndpoint DEFAULT_ENDPOINT = new ServerEndpoint("mainline.proxy.rlwy.net", 55437);
     private static final String KEY_HOST = "lastServerHost";
     private static final String KEY_PORT = "lastServerPort";
     private static final String KEY_RECENT = "recentServers";
@@ -66,7 +66,7 @@ public final class ConnectionPreferences {
         if (lastUsed != null && !lastUsed.isLoopback()) {
             return lastUsed;
         }
-        return fromFile != null ? fromFile : DEFAULT_ENDPOINT;
+        return DEFAULT_ENDPOINT;
     }
 
     private static ServerEndpoint readSharedServerConfig() {
@@ -148,7 +148,8 @@ public final class ConnectionPreferences {
         try {
             String host = SETTINGS.get(KEY_HOST, DEFAULT_ENDPOINT.host());
             int port = SETTINGS.getInt(KEY_PORT, DEFAULT_ENDPOINT.port());
-            return new ServerEndpoint(host, port);
+            ServerEndpoint candidate = new ServerEndpoint(host, port);
+            return candidate.isLoopback() ? DEFAULT_ENDPOINT : candidate;
         } catch (IllegalArgumentException | SecurityException ignored) {
             return DEFAULT_ENDPOINT;
         }

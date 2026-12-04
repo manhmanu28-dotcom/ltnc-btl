@@ -422,7 +422,7 @@ public class ClientApplication extends Application {
                 int nextUnread = (unreadObj instanceof Number n) ? n.intValue() : unreadRef.incrementAndGet();
                 String msg = response.getMessage();
                 Platform.runLater(() -> {
-                    if ("ACCOUNT_DELETED".equals(eventType)) {
+                    if ("ACCOUNT_DELETED".equals(eventType) || "SESSION_REPLACED".equals(eventType)) {
                         performLogout.run();
                         if (authentication != null && msg != null) {
                             authentication.showExternalNotice(msg);
@@ -436,6 +436,9 @@ public class ClientApplication extends Application {
                     }
                     if ("ADMIN_WARNING".equals(eventType) && msg != null) {
                         showInlineWarningBanner.accept("⚠ " + msg);
+                    } else if ("WARNING_CLEARED".equals(eventType)) {
+                        inlineBanner.setVisible(false);
+                        inlineBanner.setManaged(false);
                     }
                 });
             }
