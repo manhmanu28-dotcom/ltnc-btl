@@ -69,8 +69,15 @@
 .account-link { -fx-text-fill: -auction-accent; -fx-font-weight: bold; -fx-padding: 2 3; -fx-border-color: transparent; }
 .account-link:hover { -fx-text-fill: -auction-primary-pressed; -fx-underline: true; }
 .account-link:focused { -fx-border-color: -auction-accent; -fx-border-radius: 3; }
-.auth-scroll, .auth-scroll > .viewport { -fx-background-color: -auction-bg; }
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
+/* Page roots must paint the palette background, including while reparented by
+   ThemeTransition. Keep inner scroll panes transparent over their parent card. */
+.scroll-pane.auction-root,
+.scroll-pane.auction-root > .viewport,
+.scroll-pane.auction-root > .corner,
+.auth-scroll,
+.auth-scroll > .viewport,
+.auth-page { -fx-background-color: -auction-bg; }
 .auth-page { -fx-padding: 22 32 26 32; -fx-spacing: 24; }
 .hero-title { -fx-font-size: 44px; -fx-font-weight: bold; -fx-text-fill: -auction-text; }
 .hero-description { -fx-font-size: 16px; -fx-text-fill: -auction-muted; -fx-line-spacing: 5; }
@@ -172,8 +179,10 @@
 .market-table .table-cell.status-canceled { -fx-text-fill: -auction-error; }
 .market-table .placeholder .label { -fx-text-fill: -auction-muted; }
 .scroll-bar { -fx-background-color: transparent; }
+.scroll-bar .track, .scroll-bar .track-background { -fx-background-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: -auction-scroll; -fx-background-radius: 8; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-background-color: -auction-muted; }
 .account-bar { -fx-padding: 20 32 0 32; }
 .account-chip { -fx-background-color: -auction-accent-soft; -fx-background-radius: 20; -fx-padding: 8 14; -fx-text-fill: -auction-accent; }
 .dialog-pane { -fx-background-color: -auction-surface; }

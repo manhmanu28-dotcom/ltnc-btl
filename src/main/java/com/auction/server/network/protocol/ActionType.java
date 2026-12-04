@@ -40,6 +40,7 @@ public enum ActionType {
     AUTO_BID,
     CREATE_AUCTION,
     CANCEL_AUCTION,
+    DELETE_AUCTION,
 
     // 5. Nhóm bản tin quản trị Admin (duyệt hàng đợi sản phẩm, cảnh báo 7 ngày, gỡ cảnh báo, xóa phiên, xóa tài khoản)
     ADMIN_GET_PENDING_AUCTIONS,

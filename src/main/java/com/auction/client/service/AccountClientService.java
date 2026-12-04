@@ -401,6 +401,22 @@ public class AccountClientService {
         return resp.getMessage();
     }
 
+    public String deleteOwnAuction(String auctionId) throws IOException {
+        try {
+            return sendAndRequireOk(SocketRequest.of(ActionType.DELETE_AUCTION)
+                    .putPayload("auctionId", auctionId)).getMessage();
+        } catch (IOException error) {
+            String message = error.getMessage();
+            if (message != null && message.contains("DELETE_AUCTION")
+                    && (message.contains("không được hỗ trợ") || message.contains("chưa được hỗ trợ"))) {
+                throw new IOException("Máy chủ đang chạy bản cũ, chưa có tính năng xóa phiên của người bán. "
+                        + "Cần triển khai mã server mới lên Railway rồi kết nối lại; "
+                        + "chạy lại UI sẽ không cập nhật máy chủ.", error);
+            }
+            throw error;
+        }
+    }
+
     private WalletSnapshot toWalletSnapshot(SocketResponse resp) {
         Map<String, Object> d = resp.getData();
         return new WalletSnapshot(

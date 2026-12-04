@@ -611,6 +611,99 @@ class AccountWalletSocialTest {
     }
 
     @Test
+    @DisplayName("Seller chỉ xóa được phiên của chính mình, không thể giả mạo chủ phiên")
+    void sellerDeletionRequiresAuthenticatedOwnerAndSellerRole() throws Exception {
+        new UserDAO().create(new Seller("SELLER-02", "other_seller",
+                PasswordUtil.hashPassword("Password123!"), "other@example.com"));
+        try (var owner = connectAndLogin("shop_seller", "Password123!");
+             var other = connectAndLogin("other_seller", "Password123!");
+             var bidder = connectAndLogin("minh_bidder", "Password123!");
+             var anonymous = new AuctionSocketClient("127.0.0.1", server.getLocalPort())) {
+            anonymous.connect();
+            SocketResponse capabilities = anonymous.sendRequest(SocketRequest.of(ActionType.PING));
+            assertEquals(true, capabilities.getData().get("sellerAuctionDeletion"));
+            String id = createApprovedAuction(owner);
+            assertFalse(anonymous.sendRequest(SocketRequest.of(ActionType.DELETE_AUCTION)
+                    .putPayload("auctionId", id)).isSuccess());
+            assertFalse(bidder.sendRequest(SocketRequest.of(ActionType.DELETE_AUCTION, "SELLER-01", id)
+                    .putPayload("sellerId", "SELLER-01")).isSuccess());
+            assertFalse(other.sendRequest(SocketRequest.of(ActionType.DELETE_AUCTION, "SELLER-01", id)
+                    .putPayload("sellerId", "SELLER-01")).isSuccess());
+            // The admin endpoint must remain restricted to admins.
+            assertThrows(IOException.class, () -> new AccountClientService(owner).deleteAuction(id, ""));
+            assertTrue(new AuctionDAO().findById(id).isPresent());
+            assertNotNull(AuctionManager.getInstance().getAuction(id));
+
+            AccountClientService account = new AccountClientService(owner);
+            account.switchRole("BIDDER");
+            assertThrows(IOException.class, () -> account.deleteOwnAuction(id));
+            account.switchRole("SELLER");
+            assertTrue(account.deleteOwnAuction(id).contains(id));
+            assertThrows(IOException.class, () -> account.deleteOwnAuction(id));
+            assertThrows(IOException.class, () -> account.deleteOwnAuction(" "));
+        }
+    }
+
+    @Test
+    @DisplayName("Seller xóa phiên đang chạy hoặc đã kết thúc: giải phóng tiền giữ và broadcast gỡ phiên")
+    void sellerDeletionReleasesEscrowAndBroadcastsRemoval() throws Exception {
+        try (var owner = connectAndLogin("shop_seller", "Password123!");
+             var bidder = connectAndLogin("minh_bidder", "Password123!")) {
+            var sellerAccount = new AccountClientService(owner);
+            var bidderAccount = new AccountClientService(bidder);
+            for (boolean finished : new boolean[] { false, true }) {
+                String id = createApprovedAuction(owner);
+                SocketResponse bid = bidder.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", id)
+                        .putPayload("amount", 2_000_000.0));
+                assertTrue(bid.isSuccess(), bid.getMessage());
+                if (finished) AuctionManager.getInstance().getAuction(id).closeAuction();
+                assertEquals(2_000_000, bidderAccount.getWallet().heldBalance(), 0.01);
+                CountDownLatch deleted = new CountDownLatch(1);
+                java.util.function.Consumer<SocketResponse> listener = response -> {
+                    if (response.getAction() == ActionType.STATUS_UPDATE
+                            && "AUCTION_DELETED".equals(response.getData().get("eventType"))
+                            && id.equals(response.getAuctionId())) deleted.countDown();
+                };
+                bidder.addRealtimeListener(listener);
+                assertTrue(sellerAccount.deleteOwnAuction(id).contains(id));
+                assertTrue(deleted.await(5, TimeUnit.SECONDS));
+                bidder.removeRealtimeListener(listener);
+                assertTrue(new AuctionDAO().findById(id).isEmpty());
+                assertNull(AuctionManager.getInstance().getAuction(id));
+                assertTrue(sellerAccount.getProfile().listedAuctions().isEmpty());
+                var wallet = bidderAccount.getWallet();
+                assertEquals(0, wallet.heldBalance(), 0.01);
+                assertEquals(wallet.balance(), wallet.availableBalance(), 0.01);
+            }
+        }
+    }
+
+    @Test
+    void sellerDeletionChecksDatabaseOwnershipWhenAuctionIsNotLoaded() throws Exception {
+        new UserDAO().create(new Seller("SELLER-02", "other_seller",
+                PasswordUtil.hashPassword("Password123!"), "other@example.com"));
+        try (var owner = connectAndLogin("shop_seller", "Password123!");
+             var other = connectAndLogin("other_seller", "Password123!")) {
+            String id = createApprovedAuction(owner);
+            AuctionManager.getInstance().unregisterAuction(id);
+            assertThrows(IOException.class, () -> new AccountClientService(other).deleteOwnAuction(id));
+            assertTrue(new AuctionDAO().findById(id).isPresent());
+            assertTrue(new AccountClientService(owner).deleteOwnAuction(id).contains(id));
+            assertTrue(new AuctionDAO().findById(id).isEmpty());
+        }
+    }
+
+    private String createApprovedAuction(AuctionSocketClient seller) throws Exception {
+        SocketResponse created = seller.sendRequest(SocketRequest.of(ActionType.CREATE_AUCTION)
+                .putPayload("title", "Seller deletion test")
+                .putPayload("category", "ART")
+                .putPayload("startingPrice", 1_000_000.0)
+                .putPayload("minIncrement", 100_000.0));
+        assertTrue(created.isSuccess(), created.getMessage());
+        return approvePendingByAdmin(String.valueOf(created.getData().get("pendingId")));
+    }
+
+    @Test
     @DisplayName("9. Admin xóa phiên đấu giá: hoàn trả tiền cọc đang phong tỏa cho Bidder, xóa khỏi DB và broadcast AUCTION_DELETED")
     void adminCanDeleteAuctionReleasingEscrowAndBroadcastingRemoval() throws Exception {
         try (AuctionSocketClient sellerClient = connectAndLogin("shop_seller", "Password123!");
