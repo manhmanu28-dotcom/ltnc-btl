@@ -350,6 +350,10 @@ public class AuctionListController implements AutoCloseable {
                 details.getChildren().add(sellerLink);
             }
             details.getChildren().add(inspect);
+            if (session != null && !previewMode && session.isSellerAccount()
+                    && sellerMeta != null && session.userId().equals(sellerMeta.sellerId())) {
+                details.getChildren().add(deleteOwnAuctionControls(auction.auctionId()));
+            }
             details.getStyleClass().add("product-details");
             VBox card = new VBox(artwork, details);
             card.prefWidthProperty().bind(productGrid.prefTileWidthProperty());
@@ -357,6 +361,61 @@ public class AuctionListController implements AutoCloseable {
             card.getStyleClass().add("product-card");
             productGrid.getChildren().add(card);
         }
+    }
+
+    private VBox deleteOwnAuctionControls(String auctionId) {
+        Button delete = new Button("Xóa phiên");
+        delete.getStyleClass().add("danger-button");
+        delete.setMaxWidth(Double.MAX_VALUE);
+        Label feedback = AuctionTheme.label(
+                "Xóa phiên này khỏi sàn? Tiền đang tạm giữ sẽ được giải phóng.", "message");
+        feedback.setWrapText(true);
+        Button confirm = new Button("Xác nhận xóa");
+        confirm.getStyleClass().add("danger-button");
+        Button cancel = new Button("Giữ lại");
+        cancel.getStyleClass().add("ghost-button");
+        VBox confirmation = new VBox(8, feedback, new HBox(8, confirm, cancel));
+        confirmation.setVisible(false);
+        confirmation.setManaged(false);
+        delete.setOnAction(event -> {
+            confirmation.setVisible(true);
+            confirmation.setManaged(true);
+            delete.setVisible(false);
+            delete.setManaged(false);
+        });
+        cancel.setOnAction(event -> {
+            confirmation.setVisible(false);
+            confirmation.setManaged(false);
+            delete.setVisible(true);
+            delete.setManaged(true);
+        });
+        confirm.setOnAction(event -> {
+            confirm.setDisable(true);
+            cancel.setDisable(true);
+            feedback.getStyleClass().remove("message-error");
+            feedback.setText("Đang xóa phiên…");
+            Task<String> task = new Task<>() {
+                @Override
+                protected String call() throws Exception {
+                    return new AccountClientService(session.client()).deleteOwnAuction(auctionId);
+                }
+            };
+            task.setOnSucceeded(done -> {
+                if (closed) return;
+                auctions.removeIf(item -> auctionId.equals(item.auctionId()));
+                sellerByAuction.remove(auctionId);
+                filterAuctions();
+            });
+            task.setOnFailed(done -> {
+                if (closed) return;
+                confirm.setDisable(false);
+                cancel.setDisable(false);
+                feedback.getStyleClass().add("message-error");
+                feedback.setText("Không thể xóa phiên: " + task.getException().getMessage());
+            });
+            networkExecutor.execute(task);
+        });
+        return new VBox(8, delete, confirmation);
     }
 
     private VBox summaryCard(String caption, Label value) {

@@ -162,7 +162,8 @@ public class ClientHandler implements Runnable, Closeable {
                         .putData("clientId", clientId)
                         .putData("auctionCount", auctionManager.getAllAuctions().size())
                         .putData("connectedClients", broadcastManager.getConnectedClientCount())
-                        .putData("protocolVersion", "2.1-public-admin-single-session")
+                        .putData("protocolVersion", "2.2-seller-auction-deletion")
+                        .putData("sellerAuctionDeletion", true)
                         .putData("supportedActions", ActionType.values().length);
 
             case REQUEST_REGISTER_OTP:
@@ -245,6 +246,9 @@ public class ClientHandler implements Runnable, Closeable {
 
             case CANCEL_AUCTION:
                 return handleCancelAuction(request);
+
+            case DELETE_AUCTION:
+                return handleSellerDeleteAuction(request);
 
             case ADMIN_GET_PENDING_AUCTIONS:
                 return handleAdminGetPendingAuctions(request);
@@ -1230,7 +1234,18 @@ public class ClientHandler implements Runnable, Closeable {
     }
 
     private SocketResponse handleAdminDeleteAuction(SocketRequest request) {
-        User admin = requireAdminUser();
+        return deleteAuction(request, requireAdminUser(), true);
+    }
+
+    private SocketResponse handleSellerDeleteAuction(SocketRequest request) {
+        User seller = requireAuthenticatedUser();
+        if (!"SELLER".equalsIgnoreCase(seller.getRoleName())) {
+            throw new IllegalArgumentException("Chỉ người bán mới có quyền xóa phiên do mình tạo.");
+        }
+        return deleteAuction(request, seller, false);
+    }
+
+    private SocketResponse deleteAuction(SocketRequest request, User actor, boolean adminDeletion) {
         String auctionId = request.getAuctionId();
         if (auctionId == null || auctionId.isBlank()) {
             auctionId = request.getPayloadString("auctionId");
@@ -1241,7 +1256,8 @@ public class ClientHandler implements Runnable, Closeable {
         String targetId = auctionId.trim();
         String reason = request.getPayloadString("reason");
         if (reason == null || reason.isBlank()) {
-            reason = "Quản trị viên gỡ bỏ phiên đấu giá khỏi sàn.";
+            reason = adminDeletion ? "Quản trị viên gỡ bỏ phiên đấu giá khỏi sàn."
+                    : "Người bán gỡ bỏ phiên đấu giá của mình khỏi sàn.";
         }
 
         Auction liveAuction = auctionManager.getAuction(targetId);
@@ -1252,37 +1268,41 @@ public class ClientHandler implements Runnable, Closeable {
         }
 
         String sellerId = liveAuction != null ? liveAuction.getSellerId() : dbRecord.get().sellerId();
+        if (!adminDeletion && !actor.getId().equals(sellerId)) {
+            throw new IllegalArgumentException("Bạn chỉ có quyền xóa phiên đấu giá do chính mình tạo.");
+        }
         String itemTitle = (liveAuction != null && liveAuction.getItem() != null)
                 ? liveAuction.getItem().getTitle()
                 : targetId;
 
-        // Nếu phiên đang mở/chạy, hủy trước để hoàn trả tiền tạm giữ (Escrow Hold) cho người đang dẫn đầu
+        // Hủy cả phiên đã kết thúc nhưng chưa thanh toán để giải phóng tiền tạm giữ trước khi xóa.
         if (liveAuction != null && (liveAuction.getStatus() == AuctionStatus.OPEN
-                || liveAuction.getStatus() == AuctionStatus.RUNNING)) {
-            try {
-                liveAuction.cancelAuction();
-            } catch (Exception ignored) {
-            }
+                || liveAuction.getStatus() == AuctionStatus.RUNNING
+                || liveAuction.getStatus() == AuctionStatus.FINISHED)) {
+            liveAuction.cancelAuction();
+        }
+        if (dbRecord.isPresent() && !auctionDAO.deleteById(targetId)) {
+            throw new IllegalStateException("Không thể xóa phiên khỏi cơ sở dữ liệu. Vui lòng thử lại.");
         }
         auctionManager.unregisterAuction(targetId);
-        auctionDAO.deleteById(targetId);
 
         // Phát thông báo Realtime xóa phiên cho mọi Client đang mở sàn
         SocketResponse deleteBroadcast = SocketResponse.broadcast(
                         ActionType.STATUS_UPDATE,
                         targetId,
-                        "Phiên đấu giá \"" + itemTitle + "\" đã bị Quản trị viên xóa khỏi sàn.")
+                        "Phiên đấu giá \"" + itemTitle + "\" đã được "
+                                + (adminDeletion ? "Quản trị viên" : "người bán") + " xóa khỏi sàn.")
                 .putData("eventType", "AUCTION_DELETED")
                 .putData("auctionId", targetId);
         broadcastManager.broadcastToAll(deleteBroadcast.toJson());
 
         // Thông báo tới Seller chủ phiên
-        if (sellerId != null && !sellerId.isBlank() && new UserDAO().findById(sellerId).isPresent()) {
+        if (adminDeletion && sellerId != null && !sellerId.isBlank() && new UserDAO().findById(sellerId).isPresent()) {
             NotificationDAO notificationDAO = new NotificationDAO();
             String msg = "Phiên đấu giá \"" + itemTitle + "\" (" + targetId
                     + ") của bạn đã bị Quản trị viên xóa khỏi sàn. Lý do: " + reason;
             NotificationDAO.NotificationRecord saved = notificationDAO.create(
-                    sellerId, admin.getId(), "", "Phiên đấu giá đã bị xóa bởi Admin", msg);
+                    sellerId, actor.getId(), "", "Phiên đấu giá đã bị xóa bởi Admin", msg);
             broadcastManager.sendToUser(sellerId,
                     SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, "", msg)
                             .putData("eventType", "AUCTION_DELETED")
