@@ -76,8 +76,8 @@ public class AuctionListController implements AutoCloseable {
     private final Button reloadButton = new Button("Tải danh sách");
     private final Button createAuctionButton = new Button("+ Đăng bán sản phẩm");
     private final Button copyInviteButton = new Button("Sao chép địa chỉ mời");
-    private final TextField hostField = new TextField("127.0.0.1");
-    private final TextField portField = new TextField("8888");
+    private final TextField hostField = new TextField(com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.host());
+    private final TextField portField = new TextField(String.valueOf(com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.port()));
     private TitledPane connectionSettings;
     private final Label connectionLabel = new Label("");
     private final Label subtitleLabel = AuctionTheme.label("Khám phá những món đồ có câu chuyện. Bắt đầu phiên đấu giá của bạn hôm nay.", "muted");

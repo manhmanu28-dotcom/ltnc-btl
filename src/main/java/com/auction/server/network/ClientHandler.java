@@ -161,7 +161,9 @@ public class ClientHandler implements Runnable, Closeable {
                 return SocketResponse.ok(request, "PONG")
                         .putData("clientId", clientId)
                         .putData("auctionCount", auctionManager.getAllAuctions().size())
-                        .putData("connectedClients", broadcastManager.getConnectedClientCount());
+                        .putData("connectedClients", broadcastManager.getConnectedClientCount())
+                        .putData("protocolVersion", "2.1-public-admin-single-session")
+                        .putData("supportedActions", ActionType.values().length);
 
             case REQUEST_REGISTER_OTP:
                 return handleRequestRegisterOtp(request);
@@ -332,16 +334,28 @@ public class ClientHandler implements Runnable, Closeable {
         this.authenticatedUser = null;
         this.authenticatedBidder = null;
         User user = new AuthenticationService().login(request.getPayloadString("username"), passwordOf(request));
-        this.authenticatedUser = user;
+
+        String kickReason = "Tài khoản @" + user.getUsername()
+                + " vừa được đăng nhập trên một thiết bị khác. Phiên làm việc trên thiết bị này đã bị đăng xuất tự động.";
+        int replacedSessions;
         double balance;
-        if (user instanceof Bidder bidder) {
-            this.authenticatedBidder = activeBidders.computeIfAbsent(bidder.getId(), id -> bidder);
-            balance = this.authenticatedBidder.getBalance();
-        } else {
-            balance = new UserDAO().findBalance(user.getId());
+        synchronized (broadcastManager.getSessionLock()) {
+            // Ép đăng xuất ngay lập tức tất cả các thiết bị cũ đang đăng nhập cùng tài khoản này
+            replacedSessions = broadcastManager.replaceExistingUserSessions(user.getId(), this, kickReason);
+            this.authenticatedUser = user;
+            if (user instanceof Bidder bidder) {
+                this.authenticatedBidder = activeBidders.computeIfAbsent(bidder.getId(), id -> bidder);
+                balance = this.authenticatedBidder.getBalance();
+            } else {
+                balance = new UserDAO().findBalance(user.getId());
+            }
         }
+
         int unreadNotifications = new NotificationDAO().countUnread(user.getId());
-        return SocketResponse.ok(request, "Đăng nhập thành công!")
+        String loginMessage = replacedSessions > 0
+                ? "Đăng nhập thành công! Đã tự động đăng xuất " + replacedSessions + " thiết bị khác đang sử dụng tài khoản này."
+                : "Đăng nhập thành công!";
+        return SocketResponse.ok(request, loginMessage)
                 .putData("clientId", clientId)
                 .putData("userId", user.getId())
                 .putData("username", user.getUsername())
@@ -351,7 +365,8 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("phone", user.getPhone())
                 .putData("role", user.getRoleName())
                 .putData("balance", balance)
-                .putData("unreadNotifications", unreadNotifications);
+                .putData("unreadNotifications", unreadNotifications)
+                .putData("replacedSessions", replacedSessions);
     }
 
     private SocketResponse handleRegister(SocketRequest request) {

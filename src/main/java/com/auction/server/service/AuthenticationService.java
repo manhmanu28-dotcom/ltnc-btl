@@ -130,10 +130,10 @@ public class AuthenticationService {
             ensureDefaultAdminAccount();
         }
         DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            return new UserDAO(db).authenticate(username, password)
-                    .orElseThrow(() -> new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không đúng."));
-        }
+        // Không giữ khóa DB trong lúc xác minh PBKDF2 (UserDAO tự đồng bộ các truy vấn SQL ngắn)
+        // để nhiều người dùng đăng nhập song song không chặn lẫn nhau.
+        return new UserDAO(db).authenticate(username, password)
+                .orElseThrow(() -> new IllegalArgumentException("Tên đăng nhập hoặc mật khẩu không đúng."));
     }
 
     /**

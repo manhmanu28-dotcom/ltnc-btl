@@ -104,8 +104,18 @@ public final class AdminDashboardDialog {
                                 + " tài khoản người dùng.",
                         true);
             });
-            task.setOnFailed(ev -> setStatus(statusLabel,
-                    "Không thể tải dữ liệu Admin: " + task.getException().getMessage(), false));
+            task.setOnFailed(ev -> {
+                String rawMsg = task.getException() != null && task.getException().getMessage() != null
+                        ? task.getException().getMessage() : "Lỗi kết nối máy chủ.";
+                if (rawMsg.contains("ADMIN_") || rawMsg.contains("không được hỗ trợ")) {
+                    setStatus(statusLabel,
+                            "Server công khai hiện đang chạy phiên bản cũ chưa cập nhật API Quản trị (" + rawMsg
+                                    + "). Vui lòng Redeploy dịch vụ trên Railway từ nhánh main mới nhất để đồng bộ toàn bộ chức năng Admin.",
+                            false);
+                } else {
+                    setStatus(statusLabel, "Không thể tải dữ liệu Admin: " + rawMsg, false);
+                }
+            });
             executor.execute(task);
         };
 

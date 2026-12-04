@@ -228,6 +228,9 @@ class SharedServerConnectivityTest {
                 Files.readString(propsFile).replace("server=", "").trim(), 8888);
         assertEquals("192.168.1.99", fromProps.host());
         assertEquals(8888, fromProps.port());
+
+        assertFalse(ConnectionPreferences.DEFAULT_ENDPOINT.isLoopback(),
+                "Địa chỉ máy chủ mặc định phải là Server công khai (không dùng loopback cục bộ 127.0.0.1)!");
     }
 
     @Test
