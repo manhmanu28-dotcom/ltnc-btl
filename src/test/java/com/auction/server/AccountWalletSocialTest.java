@@ -103,9 +103,19 @@ class AccountWalletSocialTest {
         try (AuctionSocketClient client = new AuctionSocketClient("127.0.0.1", server.getLocalPort())) {
             client.connect();
 
-            // Bước 1: Chỉ nhập Email -> gửi OTP đến đúng email đó
+            // Bước 1: Kiểm tra chặn tên đăng nhập trùng hoặc tên Admin BIDION ngay trước khi gửi OTP
             String targetEmail = "khachhang.moi@example.com";
+            assertFalse(client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "minh_bidder")
+                    .putPayload("email", targetEmail)).isSuccess());
+            assertFalse(client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "BIDION")
+                    .putPayload("email", targetEmail)).isSuccess());
+            assertNull(capturedOtps.get(targetEmail));
+
+            // Bước 1: Nhập Tên đăng nhập hợp lệ + Email -> gửi OTP đến đúng email đó
             SocketResponse step1 = client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "khach_moi")
                     .putPayload("email", targetEmail));
             assertTrue(step1.isSuccess(), step1.getMessage());
 
