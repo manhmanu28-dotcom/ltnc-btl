@@ -23,7 +23,7 @@
     -auction-art-warm: #EEE7DC;
     -auction-art-cool: #E8EDF4;
     -auction-art-green: #E7EEE9;
-    -fx-font-family: "Segoe UI";
+    -fx-font-family: "Be Vietnam Pro";
     -fx-font-size: 13px;
     -fx-background-color: -auction-bg;
     -fx-base: -auction-surface;
@@ -32,6 +32,10 @@
     -fx-focus-color: -auction-accent;
     -fx-faint-focus-color: transparent;
     -fx-text-background-color: -auction-text;
+}
+.auction-root .text,
+.text {
+    -fx-font-smoothing-type: gray;
 }
 .label { -fx-text-fill: -auction-text; }
 .muted { -fx-text-fill: -auction-muted; }
@@ -46,7 +50,7 @@
 .brand-caption { -fx-font-size: 9px; -fx-text-fill: -auction-muted; }
 .bidion-brand { -fx-padding: 0 2; -fx-alignment: center-left; }
 .bidion-symbol { -fx-effect: dropshadow(gaussian, #3563E933, 8, 0.12, 0, 1); }
-.bidion-word { -fx-font-family: "Segoe UI"; -fx-font-size: 23px; -fx-font-weight: bold; -fx-font-style: italic; }
+.bidion-word { -fx-font-family: "Be Vietnam Pro"; -fx-font-size: 23px; -fx-font-weight: bold; -fx-font-style: italic; }
 .bidion-word-base { -fx-text-fill: -auction-text; }
 .bidion-word-accent { -fx-text-fill: linear-gradient(to right, #5A8CFF, #3563E9); }
 .bidion-tagline { -fx-font-size: 8px; -fx-font-weight: bold; -fx-text-fill: -auction-muted; }
@@ -252,7 +256,7 @@
 .live-room-header .theme-toggle { -fx-padding: 5 8; }
 .demo-content.live-room-content { -fx-padding: 20 28; }
 .demo-price { -fx-font-size: 34px; -fx-text-fill: -auction-text; }
-.demo-clock { -fx-font-size: 30px; -fx-font-family: "Consolas"; }
+.demo-clock { -fx-font-size: 30px; -fx-font-family: "JetBrains Mono"; }
 .demo-card .primary-button { -fx-padding: 15 20; -fx-font-size: 14px; }
 .text-area { -fx-text-fill: -auction-text; -fx-prompt-text-fill: -auction-muted; -fx-control-inner-background: -auction-input; }
 .text-area .content { -fx-background-color: -auction-input; }
@@ -328,7 +332,11 @@
 .skin-picker-path { -fx-text-fill: -auction-muted; -fx-padding: 4 0; }
 .context-menu { -fx-background-color: -auction-surface; -fx-border-color: -auction-border; -fx-background-radius: 8; -fx-padding: 6; }
 .menu-item { -fx-padding: 9 18; }
-.menu-item .label { -fx-text-fill: -auction-text; }
+.menu-item .auction-root .text,
+.text {
+    -fx-font-smoothing-type: gray;
+}
+.label { -fx-text-fill: -auction-text; }
 .menu-item:focused { -fx-background-color: -auction-accent-soft; }
 .menu-item:focused .label { -fx-text-fill: -auction-accent; }
 .skin-choice {
@@ -358,7 +366,7 @@
 .startup-logo { -fx-effect: dropshadow(gaussian, #3563E94D, 28, 0.15, 0, 0); }
 .startup-divider { -fx-background-color: linear-gradient(to right, #3563E9, #87AEFF); -fx-background-radius: 2; }
 .startup-name {
-    -fx-font-family: "Segoe UI"; -fx-font-size: 72px; -fx-font-weight: bold;
+    -fx-font-family: "Be Vietnam Pro"; -fx-font-size: 72px; -fx-font-weight: bold;
     -fx-font-style: italic; -fx-text-fill: #F1F5FC;
 }
 .startup-name-blue { -fx-text-fill: linear-gradient(to right, #87AEFF, #3563E9); }
@@ -632,4 +640,29 @@
     -fx-padding: 5 8;
     -fx-font-size: 12px;
     -fx-font-weight: bold;
+}
+
+/* Phân cấp Typography: Space Grotesk (tiêu đề) + JetBrains Mono (giá & đồng hồ) */
+.hero-title,
+.market-title,
+.card-title,
+.promo-title,
+.product-title,
+.ticket-title,
+.guide-heading,
+.guide-step-title,
+.skin-choice-title,
+.brand-name,
+.eyebrow {
+    -fx-font-family: "Space Grotesk";
+}
+
+.demo-price,
+.product-price,
+.summary-value,
+.market-table .price-cell,
+.wallet-chip,
+.tx-deposit,
+.tx-withdraw {
+    -fx-font-family: "JetBrains Mono";
 }
