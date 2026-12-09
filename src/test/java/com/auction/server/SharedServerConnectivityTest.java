@@ -6,6 +6,7 @@ import com.auction.client.service.ConnectionPreferences;
 import com.auction.server.dao.UserDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.model.entity.Bidder;
+import com.auction.server.model.entity.Seller;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.GlobalServerRegistry;
@@ -41,7 +42,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Kiểm thử tính năng kết nối dùng chung Server & Cổng (Cùng Wi-Fi / LAN và Khác Wi-Fi / Public Tunnel).
+ * Kiểm thử tính năng kết nối dùng chung Server & Cổng (Cùng Wi-Fi / LAN và Khác
+ * Wi-Fi / Public Tunnel).
  */
 class SharedServerConnectivityTest {
 
@@ -56,7 +58,7 @@ class SharedServerConnectivityTest {
         DBConnection.getInstance("jdbc:sqlite:" + tempDir.resolve("shared-server-test.db"));
         UserDAO users = new UserDAO();
         String passwordHash = PasswordUtil.hashPassword("shared-pass-123");
-        users.create(new Bidder("USER-A", "alice_host", passwordHash, "alice@example.com", 500_000_000));
+        users.create(new Seller("USER-A", "alice_host", passwordHash, "alice@example.com"));
         users.create(new Bidder("USER-B", "bob_guest", passwordHash, "bob@example.com", 500_000_000));
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();
@@ -118,8 +120,8 @@ class SharedServerConnectivityTest {
                 int discoveryPort = responder.getLocalPort();
                 assertTrue(discoveryPort > 0);
 
-                List<LanDiscoveryService.DiscoveredServer> discovered =
-                        LanDiscoveryService.discoverServers(discoveryPort, 1000);
+                List<LanDiscoveryService.DiscoveredServer> discovered = LanDiscoveryService
+                        .discoverServers(discoveryPort, 1000);
                 assertFalse(discovered.isEmpty(), "Phải phát hiện được AuctionServer đang chạy!");
 
                 LanDiscoveryService.DiscoveredServer match = discovered.stream()
@@ -128,8 +130,8 @@ class SharedServerConnectivityTest {
                         .orElseThrow();
                 assertEquals(server.getLocalPort(), match.port());
 
-                AuctionSocketClient.ServerProbeResult probe =
-                        AuctionSocketClient.probe(new ServerEndpoint("127.0.0.1", match.port()), 3000);
+                AuctionSocketClient.ServerProbeResult probe = AuctionSocketClient
+                        .probe(new ServerEndpoint("127.0.0.1", match.port()), 3000);
                 assertEquals(server.getLocalPort(), probe.endpoint().port());
                 assertTrue(probe.latencyMillis() >= 1);
                 assertEquals(0, probe.auctionCount());
@@ -148,7 +150,7 @@ class SharedServerConnectivityTest {
             AtomicReference<AuctionSummary> receivedSummary = new AtomicReference<>();
 
             try (AuctionSocketClient clientA = new AuctionSocketClient("127.0.0.1", port);
-                 AuctionSocketClient clientB = new AuctionSocketClient("127.0.0.1", port)) {
+                    AuctionSocketClient clientB = new AuctionSocketClient("127.0.0.1", port)) {
                 clientA.connect();
                 clientB.connect();
 
@@ -178,8 +180,29 @@ class SharedServerConnectivityTest {
                         5_000_000,
                         60);
 
+                // Trước khi Admin duyệt: sản phẩm nằm trong hàng đợi, chưa xuất hiện trên sàn
+                assertEquals(0, listService.fetchAuctions(clientB).size());
+
+                // Admin (BIDION / 123) duyệt đơn đăng bán từ hàng đợi
+                try (AuctionSocketClient adminClient = new AuctionSocketClient("127.0.0.1", port)) {
+                    adminClient.connect();
+                    assertTrue(adminClient.sendRequest(SocketRequest.of(ActionType.LOGIN)
+                            .putPayload("username", "BIDION")
+                            .putPayload("password", "123")).isSuccess());
+                    SocketResponse queueResp = adminClient
+                            .sendRequest(SocketRequest.of(ActionType.ADMIN_GET_PENDING_AUCTIONS));
+                    assertTrue(queueResp.isSuccess());
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> pending = (List<Map<String, Object>>) queueResp.getData()
+                            .get("pendingAuctions");
+                    assertEquals(1, pending.size());
+                    String pendingId = String.valueOf(pending.get(0).get("pendingId"));
+                    assertTrue(adminClient.sendRequest(SocketRequest.of(ActionType.ADMIN_APPROVE_AUCTION)
+                            .putPayload("pendingId", pendingId)).isSuccess());
+                }
+
                 assertTrue(auctionCreatedBroadcast.await(5, TimeUnit.SECONDS),
-                        "Client B phải nhận được thông báo AUCTION_CREATED ngay khi Client A tạo phiên!");
+                        "Client B phải nhận được thông báo AUCTION_CREATED ngay khi Admin duyệt đơn bán!");
                 assertNotNull(receivedSummary.get());
                 assertEquals("★ Butterfly Knife | Gamma Doppler Emerald", receivedSummary.get().itemTitle());
                 assertEquals("RUNNING", receivedSummary.get().status());
@@ -205,6 +228,9 @@ class SharedServerConnectivityTest {
                 Files.readString(propsFile).replace("server=", "").trim(), 8888);
         assertEquals("192.168.1.99", fromProps.host());
         assertEquals(8888, fromProps.port());
+
+        assertFalse(ConnectionPreferences.DEFAULT_ENDPOINT.isLoopback(),
+                "Địa chỉ máy chủ mặc định phải là Server công khai (không dùng loopback cục bộ 127.0.0.1)!");
     }
 
     @Test
@@ -213,8 +239,7 @@ class SharedServerConnectivityTest {
         List<LanDiscoveryService.DiscoveredServer> raw = List.of(
                 new LanDiscoveryService.DiscoveredServer("192.168.56.1", 8888, "LAPTOP-BBUJK48M", 0, 0),
                 new LanDiscoveryService.DiscoveredServer("127.0.0.1", 8888, "LAPTOP-BBUJK48M", 0, 0),
-                new LanDiscoveryService.DiscoveredServer("192.168.0.106", 8888, "LAPTOP-BBUJK48M", 0, 0)
-        );
+                new LanDiscoveryService.DiscoveredServer("192.168.0.106", 8888, "LAPTOP-BBUJK48M", 0, 0));
         List<LanDiscoveryService.DiscoveredServer> deduplicated = LanDiscoveryService.deduplicateServers(raw);
         assertEquals(1, deduplicated.size(), "Cùng 1 máy chủ chỉ được hiển thị đúng 1 dòng!");
         assertEquals("192.168.0.106", deduplicated.get(0).host(),
@@ -287,14 +312,12 @@ class SharedServerConnectivityTest {
 
         List<LanDiscoveryService.DiscoveredServer> lan = List.of(
                 new LanDiscoveryService.DiscoveredServer("192.168.0.106", 8888, "Phòng của Tôi", 1, 1, "SRV-ME"),
-                new LanDiscoveryService.DiscoveredServer("192.168.0.112", 8888, "Phòng Cùng Wi-Fi", 3, 4, "SRV-LAN")
-        );
+                new LanDiscoveryService.DiscoveredServer("192.168.0.112", 8888, "Phòng Cùng Wi-Fi", 3, 4, "SRV-LAN"));
         List<ServerDirectoryEntry> global = List.of(
                 new ServerDirectoryEntry("SRV-LAN", "Phòng Cùng Wi-Fi", "192.168.0.112", 8888,
                         "rnlan.a.free.pinggy.link", 40002, 3, 4, now, ServerDirectoryEntry.Source.INTERNET),
                 new ServerDirectoryEntry("SRV-REMOTE", "Phòng Khác Wi-Fi", "192.168.50.9", 8888,
-                        "rnremote.a.free.pinggy.link", 40003, 2, 5, now, ServerDirectoryEntry.Source.INTERNET)
-        );
+                        "rnremote.a.free.pinggy.link", 40003, 2, 5, now, ServerDirectoryEntry.Source.INTERNET));
 
         List<ServerDirectoryEntry> merged = GlobalServerRegistry.mergeServers(local, lan, global);
         assertEquals(3, merged.size(), "Phải hiển thị đủ 3 Server khác nhau và không bị trùng!");
@@ -302,11 +325,13 @@ class SharedServerConnectivityTest {
         assertEquals(ServerDirectoryEntry.Source.LOCAL_HOSTED, merged.get(0).source());
         assertEquals("127.0.0.1", merged.get(0).preferredEndpoint().host());
 
-        ServerDirectoryEntry lanEntry = merged.stream().filter(e -> e.serverId().equals("SRV-LAN")).findFirst().orElseThrow();
+        ServerDirectoryEntry lanEntry = merged.stream().filter(e -> e.serverId().equals("SRV-LAN")).findFirst()
+                .orElseThrow();
         assertEquals(ServerDirectoryEntry.Source.LAN_AND_INTERNET, lanEntry.source());
         assertEquals("192.168.0.112", lanEntry.preferredEndpoint().host(), "Cùng Wi-Fi phải ưu tiên IP LAN trực tiếp!");
 
-        ServerDirectoryEntry remoteEntry = merged.stream().filter(e -> e.serverId().equals("SRV-REMOTE")).findFirst().orElseThrow();
+        ServerDirectoryEntry remoteEntry = merged.stream().filter(e -> e.serverId().equals("SRV-REMOTE")).findFirst()
+                .orElseThrow();
         assertEquals(ServerDirectoryEntry.Source.INTERNET, remoteEntry.source());
         assertEquals("rnremote.a.free.pinggy.link", remoteEntry.preferredEndpoint().host(),
                 "Khác Wi-Fi phải ưu tiên địa chỉ công khai Internet!");
@@ -347,8 +372,7 @@ class SharedServerConnectivityTest {
             assertTrue(info.registryPublished());
             assertEquals("Phòng Test Nội Bộ", info.entry().serverName());
 
-            AuctionSocketClient.ServerProbeResult probe =
-                    AuctionSocketClient.probeBestEndpoint(info.entry(), 3000);
+            AuctionSocketClient.ServerProbeResult probe = AuctionSocketClient.probeBestEndpoint(info.entry(), 3000);
             assertEquals(info.entry().lanPort(), probe.endpoint().port());
 
             assertEquals(1, registry.fetchOnlineServers().size());

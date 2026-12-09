@@ -85,7 +85,7 @@ final class ThemeTransition {
 
         // Lớp phủ ánh sáng nhẹ giúp toàn màn hình sáng dần (Dark -> Light) hoặc dịu tối dần (Light -> Dark) mượt mắt.
         Rectangle ambientVeil = new Rectangle(width, height,
-                toDark ? Color.web("#0B1220") : Color.web("#FFFFFF"));
+                toDark ? Color.web("#0B0E14") : Color.web("#FFFFFF"));
         ambientVeil.setOpacity(0.0);
         ambientVeil.setMouseTransparent(true);
 
@@ -97,7 +97,7 @@ final class ThemeTransition {
         overlay.setClip(new Rectangle(width, height));
 
         layer.setId("theme-transition-layer");
-        layer.setStyle(toDark ? "-fx-background-color: #10141D;" : "-fx-background-color: #F6F7FB;");
+        layer.setStyle(toDark ? "-fx-background-color: #0B0E14;" : "-fx-background-color: #F6F7FB;");
         layer.setMouseTransparent(false);
         scene.setRoot(layer);
         layer.getChildren().addAll(content, overlay);

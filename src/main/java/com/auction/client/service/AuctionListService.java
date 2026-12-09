@@ -10,9 +10,19 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Gọi Socket và chuyển dữ liệu JSON thành các dòng của bảng, không phụ thuộc JavaFX. */
 public class  AuctionListService {
+
+    public record SellerMeta(String sellerId, String sellerUsername) {
+    }
+
+    private final Map<String, SellerMeta> sellerMetadata = new ConcurrentHashMap<>();
+
+    public Map<String, SellerMeta> getSellerMetadataSnapshot() {
+        return Map.copyOf(sellerMetadata);
+    }
 
     // Hàm này chờ mạng nên controller phải gọi trên luồng nền.
     public List<AuctionSummary> fetchAuctions(String host, int port) throws IOException {
@@ -43,9 +53,26 @@ public class  AuctionListService {
             if (summary == null) {
                 throw new IOException("Server trả về thông tin phiên không hợp lệ.");
             }
+            SellerMeta meta = parseSellerMeta(auction);
+            if (meta != null) {
+                sellerMetadata.put(summary.auctionId(), meta);
+            }
             result.add(summary);
         }
         return result;
+    }
+
+    public static SellerMeta parseSellerMeta(Map<?, ?> auction) {
+        if (auction == null) {
+            return null;
+        }
+        Object rawSellerId = auction.get("sellerId");
+        if (!(rawSellerId instanceof String sellerId) || sellerId.isBlank()) {
+            return null;
+        }
+        Object rawSellerName = auction.get("sellerUsername");
+        String sellerUsername = (rawSellerName instanceof String s && !s.isBlank()) ? s : sellerId;
+        return new SellerMeta(sellerId, sellerUsername);
     }
 
     /** Chuyển đổi một bản đồ JSON DTO của phiên đấu giá sang {@link AuctionSummary}. */

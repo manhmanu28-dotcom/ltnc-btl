@@ -8,7 +8,7 @@ COPY pom.xml .
 RUN mvn -B -q dependency:go-offline || true
 
 COPY src ./src
-RUN mvn -B -DskipTests compile dependency:copy-dependencies \
+RUN mvn -B -DskipTests clean compile dependency:copy-dependencies \
     -DincludeScope=runtime \
     -DoutputDirectory=target/lib
 

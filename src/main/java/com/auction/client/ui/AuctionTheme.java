@@ -48,7 +48,7 @@ public final class AuctionTheme {
 
     private static final Object SCENE_SYNC_INSTALLED = new Object();
     private static final Color LIGHT_BG = Color.web("#F6F7FB");
-    private static final Color DARK_BG = Color.web("#10141D");
+    private static final Color DARK_BG = Color.web("#0B0E14");
 
     public static boolean isDark() {
         return DARK.get();

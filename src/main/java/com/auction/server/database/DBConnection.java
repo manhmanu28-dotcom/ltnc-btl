@@ -26,14 +26,19 @@ import java.util.Objects;
 import java.util.Properties;
 
 /**
- * DBConnection: Quản lý kết nối Cơ sở dữ liệu tập trung hỗ trợ Cloud Database dùng chung
- * (PostgreSQL trên Neon/Supabase, MySQL trên TiDB Cloud/Aiven) lẫn SQLite cục bộ bền vững (~/.bidion/auction.db)
+ * DBConnection: Quản lý kết nối Cơ sở dữ liệu tập trung hỗ trợ Cloud Database
+ * dùng chung
+ * (PostgreSQL trên Neon/Supabase, MySQL trên TiDB Cloud/Aiven) lẫn SQLite cục
+ * bộ bền vững (~/.bidion/auction.db)
  * và SQLite in-memory cho Unit Test (Yêu cầu 3.4 & Thành viên 4).
  *
  * Thứ tự tự động nạp cấu hình:
- * 1. Tham số JVM: -Dauction.db.url=... -Dauction.db.user=... -Dauction.db.password=...
- * 2. Biến môi trường: AUCTION_DB_URL (hoặc DATABASE_URL), AUCTION_DB_USER, AUCTION_DB_PASSWORD
- * 3. Tệp cấu hình Cloud DB: ./db.properties hoặc ~/.bidion/db.properties (không commit lên Git)
+ * 1. Tham số JVM: -Dauction.db.url=... -Dauction.db.user=...
+ * -Dauction.db.password=...
+ * 2. Biến môi trường: AUCTION_DB_URL (hoặc DATABASE_URL), AUCTION_DB_USER,
+ * AUCTION_DB_PASSWORD
+ * 3. Tệp cấu hình Cloud DB: ./db.properties hoặc ~/.bidion/db.properties (không
+ * commit lên Git)
  * 4. Tham số đường dẫn SQLite riêng: -Dauction.db.path=... hoặc AUCTION_DB_PATH
  * 5. Mặc định dự phòng: SQLite bền vững tại ~/.bidion/auction.db
  */
@@ -125,7 +130,8 @@ public class DBConnection {
                     System.getProperty("auction.db.password"));
         }
 
-        // 2. Biến môi trường Cloud DB (AUCTION_DB_URL hoặc DATABASE_URL của Neon/Supabase/TiDB)
+        // 2. Biến môi trường Cloud DB (AUCTION_DB_URL hoặc DATABASE_URL của
+        // Neon/Supabase/TiDB)
         String envUrl = firstNonBlank(System.getenv("AUCTION_DB_URL"), System.getenv("DATABASE_URL"));
         if (envUrl != null) {
             return normalizeConfig(
@@ -134,7 +140,8 @@ public class DBConnection {
                     firstNonBlank(System.getenv("AUCTION_DB_PASSWORD"), System.getenv("DATABASE_PASSWORD")));
         }
 
-        // 3. File cấu hình Cloud DB cục bộ (./db.properties hoặc ~/.bidion/db.properties)
+        // 3. File cấu hình Cloud DB cục bộ (./db.properties hoặc
+        // ~/.bidion/db.properties)
         DatabaseConfig fromFile = readDefaultConfigFiles();
         if (fromFile != null) {
             return fromFile;
@@ -161,8 +168,7 @@ public class DBConnection {
         List<Path> candidates = List.of(
                 Paths.get(DEFAULT_CONFIG_FILE),
                 Paths.get("ltnc-btl", DEFAULT_CONFIG_FILE),
-                homeConfig
-        );
+                homeConfig);
         for (Path candidate : candidates) {
             DatabaseConfig cfg = readConfigFile(candidate);
             if (cfg != null) {
@@ -186,14 +192,17 @@ public class DBConnection {
         if (url == null) {
             return null;
         }
-        String user = firstNonBlank(props.getProperty("db.user"), props.getProperty("db.username"), props.getProperty("user"));
+        String user = firstNonBlank(props.getProperty("db.user"), props.getProperty("db.username"),
+                props.getProperty("user"));
         String password = firstNonBlank(props.getProperty("db.password"), props.getProperty("password"));
         return normalizeConfig(url, user, password);
     }
 
     /**
-     * Chuẩn hóa chuỗi kết nối: hỗ trợ cả JDBC chuẩn (`jdbc:postgresql://...`, `jdbc:mysql://...`, `jdbc:sqlite:...`)
-     * lẫn chuỗi URI copy trực tiếp từ Neon / Supabase / TiDB Cloud (`postgresql://user:pass@host/db?sslmode=require`).
+     * Chuẩn hóa chuỗi kết nối: hỗ trợ cả JDBC chuẩn (`jdbc:postgresql://...`,
+     * `jdbc:mysql://...`, `jdbc:sqlite:...`)
+     * lẫn chuỗi URI copy trực tiếp từ Neon / Supabase / TiDB Cloud
+     * (`postgresql://user:pass@host/db?sslmode=require`).
      */
     public static DatabaseConfig normalizeConfig(String rawUrl, String explicitUser, String explicitPassword) {
         String trimmed = (rawUrl == null || rawUrl.isBlank()) ? buildDefaultJdbcUrl() : rawUrl.trim();
@@ -319,7 +328,8 @@ public class DBConnection {
     }
 
     /**
-     * Khởi tạo thể hiện Singleton với JDBC URL tùy chỉnh (hỗ trợ cả URI Cloud DB và SQLite in-memory cho Unit Test).
+     * Khởi tạo thể hiện Singleton với JDBC URL tùy chỉnh (hỗ trợ cả URI Cloud DB và
+     * SQLite in-memory cho Unit Test).
      */
     public static DBConnection getInstance(String customJdbcUrl) {
         return getInstance(customJdbcUrl, null, null);
@@ -361,8 +371,10 @@ public class DBConnection {
     }
 
     /**
-     * Mở hoặc lấy kết nối hiện tại tới Database (bọc proxy chống đóng nhầm từ try-with-resources,
-     * đồng thời tự động reconnect nếu Cloud Database ngắt kết nối sau thời gian rảnh).
+     * Mở hoặc lấy kết nối hiện tại tới Database (bọc proxy chống đóng nhầm từ
+     * try-with-resources,
+     * đồng thời tự động reconnect nếu Cloud Database ngắt kết nối sau thời gian
+     * rảnh).
      */
     public synchronized Connection getConnection() throws SQLException {
         boolean needsReconnect = (rawConnection == null || rawConnection.isClosed());
@@ -443,12 +455,13 @@ public class DBConnection {
         };
         return (Connection) Proxy.newProxyInstance(
                 Connection.class.getClassLoader(),
-                new Class<?>[]{Connection.class},
+                new Class<?>[] { Connection.class },
                 handler);
     }
 
     /**
-     * Tự động khởi tạo cấu trúc bảng tương thích với hệ CSDL đang kết nối (SQLite / PostgreSQL / MySQL).
+     * Tự động khởi tạo cấu trúc bảng tương thích với hệ CSDL đang kết nối (SQLite /
+     * PostgreSQL / MySQL).
      */
     public synchronized void initSchema() {
         String schemaScript = switch (config.dialect()) {
@@ -457,11 +470,51 @@ public class DBConnection {
             case SQLITE -> loadSqliteSchemaScript();
         };
         executeScript(schemaScript);
+        ensureMigratedColumns();
     }
 
     /**
-     * Tự động gộp tài khoản và dữ liệu đấu giá từ các file auction.db cục bộ cũ (nếu có)
-     * vào file CSDL cố định trong ~/.bidion/auction.db mà không ghi đè dữ liệu mới hơn.
+     * Nâng cấp an toàn các CSDL cũ (đã tạo trước đó) để bổ sung cột hồ sơ mới mà
+     * không mất dữ liệu.
+     */
+    private void ensureMigratedColumns() {
+        String[] alterStatements = switch (config.dialect()) {
+            case POSTGRESQL -> new String[] {
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(120)",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32) DEFAULT ''"
+            };
+            case MYSQL -> new String[] {
+                    "ALTER TABLE users ADD COLUMN display_name VARCHAR(120)",
+                    "ALTER TABLE users ADD COLUMN bio TEXT",
+                    "ALTER TABLE users ADD COLUMN phone VARCHAR(32)"
+            };
+            case SQLITE -> new String[] {
+                    "ALTER TABLE users ADD COLUMN display_name TEXT",
+                    "ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''"
+            };
+        };
+        try {
+            Connection conn = getConnection();
+            try (Statement stmt = conn.createStatement()) {
+                for (String sql : alterStatements) {
+                    try {
+                        stmt.execute(sql);
+                    } catch (SQLException ignored) {
+                        // Cột đã tồn tại trên CSDL hiện hành
+                    }
+                }
+            }
+        } catch (SQLException ignored) {
+        }
+    }
+
+    /**
+     * Tự động gộp tài khoản và dữ liệu đấu giá từ các file auction.db cục bộ cũ
+     * (nếu có)
+     * vào file CSDL cố định trong ~/.bidion/auction.db mà không ghi đè dữ liệu mới
+     * hơn.
      */
     private synchronized void migrateLegacyLocalDatabases() {
         Path targetPath = extractFilePath(config.jdbcUrl());
@@ -471,8 +524,7 @@ public class DBConnection {
         List<Path> candidates = List.of(
                 Paths.get("auction.db"),
                 Paths.get("ltnc-btl", "auction.db"),
-                Paths.get("..", "auction.db")
-        );
+                Paths.get("..", "auction.db"));
         for (Path candidate : candidates) {
             try {
                 Path normalized = candidate.toAbsolutePath().normalize();
@@ -486,7 +538,8 @@ public class DBConnection {
     }
 
     /**
-     * Nhập không phá hủy (INSERT OR IGNORE) toàn bộ dữ liệu từ một file SQLite khác vào CSDL SQLite hiện tại.
+     * Nhập không phá hủy (INSERT OR IGNORE) toàn bộ dữ liệu từ một file SQLite khác
+     * vào CSDL SQLite hiện tại.
      */
     public synchronized void importFromSqliteFile(Path legacyFile) throws SQLException {
         if (config.dialect() != Dialect.SQLITE || legacyFile == null || !Files.isRegularFile(legacyFile)) {
@@ -536,12 +589,11 @@ public class DBConnection {
     private String loadSqliteSchemaScript() {
         List<File> schemaCandidates = List.of(
                 new File("src/database/schema.sql"),
-                new File("ltnc-btl/src/database/schema.sql")
-        );
+                new File("ltnc-btl/src/database/schema.sql"));
         for (File file : schemaCandidates) {
             if (file.exists() && file.isFile()) {
                 try (InputStream in = new FileInputStream(file);
-                     BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                        BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
                     StringBuilder sb = new StringBuilder();
                     String line;
                     while ((line = reader.readLine()) != null) {
@@ -559,6 +611,9 @@ public class DBConnection {
                 + "    username TEXT UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email TEXT,\n"
+                + "    display_name TEXT,\n"
+                + "    bio TEXT DEFAULT '',\n"
+                + "    phone TEXT DEFAULT '',\n"
                 + "    role TEXT CHECK(role IN ('BIDDER', 'SELLER', 'ADMIN')) NOT NULL,\n"
                 + "    balance REAL DEFAULT 0.0,\n"
                 + "    rating REAL DEFAULT 5.0,\n"
@@ -604,10 +659,70 @@ public class DBConnection {
                 + "    FOREIGN KEY (auction_id) REFERENCES auctions(id) ON DELETE CASCADE,\n"
                 + "    FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id TEXT NOT NULL,\n"
+                + "    follower_id TEXT NOT NULL,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id),\n"
+                + "    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    user_id TEXT NOT NULL,\n"
+                + "    seller_id TEXT,\n"
+                + "    auction_id TEXT,\n"
+                + "    title TEXT NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INTEGER DEFAULT 0,\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    user_id TEXT NOT NULL,\n"
+                + "    type TEXT CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,\n"
+                + "    amount REAL NOT NULL,\n"
+                + "    balance_after REAL NOT NULL,\n"
+                + "    note TEXT DEFAULT '',\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS pending_auctions (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    seller_id TEXT NOT NULL,\n"
+                + "    seller_username TEXT NOT NULL,\n"
+                + "    title TEXT NOT NULL,\n"
+                + "    description TEXT DEFAULT '',\n"
+                + "    category TEXT NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    starting_price REAL NOT NULL,\n"
+                + "    min_increment REAL NOT NULL DEFAULT 50000.0,\n"
+                + "    duration_minutes INTEGER NOT NULL DEFAULT 60,\n"
+                + "    status TEXT CHECK(status IN ('PENDING', 'APPROVED', 'REJECTED')) NOT NULL DEFAULT 'PENDING',\n"
+                + "    review_note TEXT DEFAULT '',\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    reviewed_at TEXT DEFAULT '',\n"
+                + "    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS user_warnings (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    user_id TEXT NOT NULL,\n"
+                + "    admin_id TEXT NOT NULL,\n"
+                + "    reason TEXT NOT NULL,\n"
+                + "    created_at TEXT NOT NULL,\n"
+                + "    expires_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_follower ON seller_followers(follower_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n";
     }
 
     private static String postgresqlSchemaScript() {
@@ -616,6 +731,9 @@ public class DBConnection {
                 + "    username VARCHAR(100) UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email VARCHAR(255),\n"
+                + "    display_name VARCHAR(120),\n"
+                + "    bio TEXT DEFAULT '',\n"
+                + "    phone VARCHAR(32) DEFAULT '',\n"
                 + "    role VARCHAR(20) CHECK(role IN ('BIDDER', 'SELLER', 'ADMIN')) NOT NULL,\n"
                 + "    balance DOUBLE PRECISION DEFAULT 0.0,\n"
                 + "    rating DOUBLE PRECISION DEFAULT 5.0,\n"
@@ -655,10 +773,64 @@ public class DBConnection {
                 + "    bid_amount DOUBLE PRECISION NOT NULL,\n"
                 + "    bid_time VARCHAR(64) NOT NULL\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    follower_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id)\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    auction_id VARCHAR(64),\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INTEGER DEFAULT 0,\n"
+                + "    created_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    type VARCHAR(16) CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,\n"
+                + "    amount DOUBLE PRECISION NOT NULL,\n"
+                + "    balance_after DOUBLE PRECISION NOT NULL,\n"
+                + "    note TEXT DEFAULT '',\n"
+                + "    created_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS pending_auctions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    seller_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    seller_username VARCHAR(100) NOT NULL,\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    description TEXT DEFAULT '',\n"
+                + "    category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    starting_price DOUBLE PRECISION NOT NULL,\n"
+                + "    min_increment DOUBLE PRECISION NOT NULL DEFAULT 50000.0,\n"
+                + "    duration_minutes INTEGER NOT NULL DEFAULT 60,\n"
+                + "    status VARCHAR(20) CHECK(status IN ('PENDING', 'APPROVED', 'REJECTED')) NOT NULL DEFAULT 'PENDING',\n"
+                + "    review_note TEXT DEFAULT '',\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    reviewed_at VARCHAR(64) DEFAULT ''\n"
+                + ");\n"
+                + "CREATE TABLE IF NOT EXISTS user_warnings (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    admin_id VARCHAR(64) NOT NULL,\n"
+                + "    reason TEXT NOT NULL,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    expires_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_followers_follower ON seller_followers(follower_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n";
     }
 
     private static String mysqlSchemaScript() {
@@ -667,6 +839,9 @@ public class DBConnection {
                 + "    username VARCHAR(100) UNIQUE NOT NULL,\n"
                 + "    password_hash TEXT NOT NULL,\n"
                 + "    email VARCHAR(255),\n"
+                + "    display_name VARCHAR(120),\n"
+                + "    bio TEXT,\n"
+                + "    phone VARCHAR(32),\n"
                 + "    role VARCHAR(20) NOT NULL,\n"
                 + "    balance DOUBLE DEFAULT 0.0,\n"
                 + "    rating DOUBLE DEFAULT 5.0,\n"
@@ -715,6 +890,66 @@ public class DBConnection {
                 + "    INDEX idx_bids_bidder (bidder_id),\n"
                 + "    CONSTRAINT fk_bids_auction FOREIGN KEY (auction_id) REFERENCES auctions(id) ON DELETE CASCADE,\n"
                 + "    CONSTRAINT fk_bids_bidder FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS seller_followers (\n"
+                + "    seller_id VARCHAR(64) NOT NULL,\n"
+                + "    follower_id VARCHAR(64) NOT NULL,\n"
+                + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                + "    PRIMARY KEY (seller_id, follower_id),\n"
+                + "    INDEX idx_followers_seller (seller_id),\n"
+                + "    INDEX idx_followers_follower (follower_id),\n"
+                + "    CONSTRAINT fk_followers_seller FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    CONSTRAINT fk_followers_follower FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS notifications (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    auction_id VARCHAR(64),\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    message TEXT NOT NULL,\n"
+                + "    is_read INT DEFAULT 0,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_notifications_user (user_id),\n"
+                + "    CONSTRAINT fk_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS wallet_transactions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL,\n"
+                + "    type VARCHAR(16) NOT NULL,\n"
+                + "    amount DOUBLE NOT NULL,\n"
+                + "    balance_after DOUBLE NOT NULL,\n"
+                + "    note TEXT,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_wallet_tx_user (user_id),\n"
+                + "    CONSTRAINT fk_wallet_tx_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS pending_auctions (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    seller_id VARCHAR(64) NOT NULL,\n"
+                + "    seller_username VARCHAR(100) NOT NULL,\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    description TEXT,\n"
+                + "    category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    starting_price DOUBLE NOT NULL,\n"
+                + "    min_increment DOUBLE NOT NULL DEFAULT 50000.0,\n"
+                + "    duration_minutes INT NOT NULL DEFAULT 60,\n"
+                + "    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',\n"
+                + "    review_note TEXT,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    reviewed_at VARCHAR(64),\n"
+                + "    INDEX idx_pending_auctions_status (status),\n"
+                + "    CONSTRAINT fk_pending_seller FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS user_warnings (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    user_id VARCHAR(64) NOT NULL,\n"
+                + "    admin_id VARCHAR(64) NOT NULL,\n"
+                + "    reason TEXT NOT NULL,\n"
+                + "    created_at VARCHAR(64) NOT NULL,\n"
+                + "    expires_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_user_warnings_user (user_id),\n"
+                + "    CONSTRAINT fk_warnings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n";
     }
 
@@ -728,10 +963,10 @@ public class DBConnection {
 
         try {
             Connection conn = getConnection();
-            String[] statements = script.split(";");
+            String[] statements = stripLeadingSqlComments(script).split(";");
             try (Statement stmt = conn.createStatement()) {
                 for (String rawSql : statements) {
-                    String sql = stripLeadingSqlComments(rawSql).trim();
+                    String sql = rawSql.trim();
                     if (!sql.isEmpty()) {
                         stmt.execute(sql);
                     }
@@ -774,7 +1009,8 @@ public class DBConnection {
     }
 
     /**
-     * Đẩy dữ liệu WAL xuống file chính (nếu dùng SQLite) và đóng kết nối CSDL khi Server tắt.
+     * Đẩy dữ liệu WAL xuống file chính (nếu dùng SQLite) và đóng kết nối CSDL khi
+     * Server tắt.
      */
     public synchronized void close() {
         closeRawQuietly();

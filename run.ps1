@@ -62,14 +62,18 @@ if (Test-Path -LiteralPath 'src/main/resources') {
 $mainClass = if ($Mode -eq 'Server') { 'com.auction.server.ServerApplication' } else { 'com.auction.client.ClientApplication' }
 $appArguments = @()
 if ($Mode -eq 'Server') {
+    Write-Host '[BIDION] Che do Server cong khai (Public/Cloud) - da loai bo che do server cuc bo.' -ForegroundColor Cyan
     if ($Port -gt 0) { $appArguments += @('--port', "$Port") }
-    if ($Public) { $appArguments += '--public' }
+    # Luon bat che do cong khai (--public) khi khoi chay Server truc tiep bang script
+    $appArguments += '--public'
 } elseif ($Mode -eq 'Demo') {
     $appArguments = @('--demo')
 } elseif ($Mode -eq 'Preview') {
     $appArguments = @('--preview')
 } elseif ($Server -and $Server.Trim().Length -gt 0) {
     $appArguments = @("--server=$($Server.Trim())")
+} else {
+    Write-Host '[BIDION] Dang mo Client ket noi truc tiep den Server cong khai (auction-server.properties)...' -ForegroundColor Cyan
 }
 
 & $javaRuntime '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' '-Dsun.stdout.encoding=UTF-8' '-Dsun.stderr.encoding=UTF-8' --module-path $fxPath --add-modules javafx.controls,javafx.fxml -cp $classPath $mainClass @appArguments

@@ -15,11 +15,12 @@ out/
 build/
 target/
 
-# Local SQLite account data & Cloud DB secret credentials
+# Local SQLite account data & secret credentials
 *.db
 *.db-wal
 *.db-shm
 db.properties
+mail.properties
 
 # IDE configs
 .idea/

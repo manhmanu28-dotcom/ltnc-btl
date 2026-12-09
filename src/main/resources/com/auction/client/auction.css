@@ -16,6 +16,8 @@
     -auction-input: #F9FAFC;
     -auction-success: #087D60;
     -auction-error: #B42339;
+    -auction-danger: #DC2626;
+    -auction-danger-soft: #FEE2E2;
     -auction-warning: #926523;
     -auction-scroll: #C2CAD8;
     -auction-art-warm: #EEE7DC;
@@ -68,8 +70,14 @@
 .account-link:hover { -fx-text-fill: -auction-primary-pressed; -fx-underline: true; }
 .account-link:focused { -fx-border-color: -auction-accent; -fx-border-radius: 3; }
 .scroll-pane, .scroll-pane > .viewport, .scroll-pane > .corner { -fx-background-color: transparent; }
-.scroll-pane.auction-root, .scroll-pane.auction-root > .viewport, .scroll-pane.auction-root > .corner,
-.auth-scroll, .auth-scroll > .viewport, .auth-page { -fx-background-color: -auction-bg; }
+/* Page roots must paint the palette background, including while reparented by
+   ThemeTransition. Keep inner scroll panes transparent over their parent card. */
+.scroll-pane.auction-root,
+.scroll-pane.auction-root > .viewport,
+.scroll-pane.auction-root > .corner,
+.auth-scroll,
+.auth-scroll > .viewport,
+.auth-page { -fx-background-color: -auction-bg; }
 .auth-page { -fx-padding: 22 32 26 32; -fx-spacing: 24; }
 .hero-title { -fx-font-size: 44px; -fx-font-weight: bold; -fx-text-fill: -auction-text; }
 .hero-description { -fx-font-size: 16px; -fx-text-fill: -auction-muted; -fx-line-spacing: 5; }
@@ -171,8 +179,10 @@
 .market-table .table-cell.status-canceled { -fx-text-fill: -auction-error; }
 .market-table .placeholder .label { -fx-text-fill: -auction-muted; }
 .scroll-bar { -fx-background-color: transparent; }
+.scroll-bar .track, .scroll-bar .track-background { -fx-background-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: -auction-scroll; -fx-background-radius: 8; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-background-color: -auction-muted; }
 .account-bar { -fx-padding: 20 32 0 32; }
 .account-chip { -fx-background-color: -auction-accent-soft; -fx-background-radius: 20; -fx-padding: 8 14; -fx-text-fill: -auction-accent; }
 .dialog-pane { -fx-background-color: -auction-surface; }
@@ -249,29 +259,32 @@
 .tooltip { -fx-text-fill: -auction-on-accent; -fx-background-color: #344054; }
 
 /* Every themed root receives the same mode, including nested pages and dialogs. */
+/* CS2 Tactical Dark Theme: sâu và sắc nét hơn cho sàn giao dịch súng CS, vẫn dễ đọc và sang trọng */
 .auction-root.dark {
-    -auction-bg: #10141D;
-    -auction-surface: #1A2230;
-    -auction-text: #F1F5FC;
-    -auction-body: #D1DBEC;
-    -auction-muted: #A3B0C6;
-    -auction-accent: #87AEFF;
+    -auction-bg: #0B0E14;
+    -auction-surface: #121722;
+    -auction-text: #EDF2FA;
+    -auction-body: #C5D1E4;
+    -auction-muted: #8C9BB3;
+    -auction-accent: #5C9BFF;
     -auction-on-accent: #FFFFFF;
-    -auction-border: #303C50;
-    -auction-border-strong: #42516A;
-    -auction-neutral: #242F42;
-    -auction-accent-soft: #223453;
-    -auction-accent-hover: #2D456D;
-    -auction-primary-hover: #5088FF;
-    -auction-primary-pressed: #2C5BC6;
-    -auction-input: #131B28;
-    -auction-success: #72DDB5;
-    -auction-error: #FF9AAA;
-    -auction-warning: #EAC17D;
-    -auction-scroll: #4A5B76;
-    -auction-art-warm: #39342F;
-    -auction-art-cool: #293548;
-    -auction-art-green: #2B3C36;
+    -auction-border: #232D40;
+    -auction-border-strong: #324059;
+    -auction-neutral: #18202F;
+    -auction-accent-soft: #1B2B47;
+    -auction-accent-hover: #243A60;
+    -auction-primary-hover: #4C86FF;
+    -auction-primary-pressed: #2955BC;
+    -auction-input: #0D1119;
+    -auction-success: #5EE0A8;
+    -auction-error: #FF8C9E;
+    -auction-danger: #F87171;
+    -auction-danger-soft: #F8717126;
+    -auction-warning: #F5B041;
+    -auction-scroll: #3B4A64;
+    -auction-art-warm: #231F1D;
+    -auction-art-cool: #172030;
+    -auction-art-green: #162420;
 }
 /* Solid blue retains readable white labels in both themes. */
 .primary-button, .brand-mark { -fx-background-color: #3563E9; }
@@ -352,3 +365,271 @@
 .startup-slogan { -fx-font-size: 16px; -fx-text-fill: #BCCCE5; -fx-font-weight: bold; }
 .startup-skip { -fx-background-color: transparent; -fx-text-fill: #A3B7D6; -fx-padding: 8 14; }
 .startup-skip:hover { -fx-background-color: #FFFFFF0D; -fx-text-fill: #FFFFFF; }
+
+/* Ví tiền (Nạp / Rút), Hồ sơ cá nhân, Trang Seller & Thông báo Realtime */
+.summary-tile {
+    -fx-background-color: -auction-neutral;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 12 14;
+}
+.tx-deposit {
+    -fx-text-fill: #16A34A;
+    -fx-font-weight: bold;
+}
+.auction-root.dark .tx-deposit {
+    -fx-text-fill: #4ADE80;
+}
+.tx-withdraw {
+    -fx-text-fill: #DC2626;
+    -fx-font-weight: bold;
+}
+.auction-root.dark .tx-withdraw {
+    -fx-text-fill: #F87171;
+}
+.role-option {
+    -fx-background-color: -auction-neutral;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 12 14;
+}
+.notif-card {
+    -fx-background-color: -auction-neutral;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 10 14;
+}
+.notif-unread {
+    -fx-background-color: -auction-accent-soft;
+    -fx-border-color: -auction-accent;
+}
+.wallet-chip {
+    -fx-background-color: -auction-accent-soft;
+    -fx-text-fill: -auction-accent;
+    -fx-font-weight: bold;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 7 12;
+}
+.notif-button {
+    -fx-background-color: -auction-neutral;
+    -fx-text-fill: -auction-text;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 7 12;
+}
+.notif-button-alert {
+    -fx-background-color: -auction-accent-soft;
+    -fx-text-fill: -auction-accent;
+    -fx-border-color: -auction-accent;
+    -fx-font-weight: bold;
+}
+.seller-link-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: -auction-accent;
+    -fx-padding: 2 0;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+.seller-link-button:hover {
+    -fx-underline: true;
+    -fx-effect: none;
+}
+
+/* Nút Tài khoản gộp Dropdown (có tam giác chỉ xuống, hợp nền sáng/tối, rõ ràng là nút bấm) */
+.account-menu-button {
+    -fx-background-color: -auction-neutral;
+    -fx-border-color: -auction-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 4 10 4 6;
+    -fx-cursor: hand;
+}
+.account-menu-button:hover, .account-menu-button:showing {
+    -fx-background-color: -auction-accent-soft;
+    -fx-border-color: -auction-accent;
+    -fx-effect: dropshadow(gaussian, #3563E92B, 10, 0.15, 0, 2);
+}
+.account-menu-button > .label {
+    -fx-padding: 0 4 0 0;
+    -fx-text-fill: -auction-text;
+}
+.account-menu-button > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 2 0 4;
+}
+.account-menu-button > .arrow-button > .arrow {
+    -fx-background-color: -auction-muted;
+    -fx-shape: "M 0 0 L 4 4.5 L 8 0 Z";
+    -fx-scale-shape: true;
+    -fx-padding: 3 4 3 4;
+}
+.account-menu-button:hover > .arrow-button > .arrow,
+.account-menu-button:showing > .arrow-button > .arrow {
+    -fx-background-color: -auction-accent;
+}
+.account-avatar {
+    -fx-min-width: 26; -fx-pref-width: 26; -fx-max-width: 26;
+    -fx-min-height: 26; -fx-pref-height: 26; -fx-max-height: 26;
+    -fx-background-radius: 13;
+    -fx-alignment: center;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #FFFFFF;
+}
+.account-avatar-lg {
+    -fx-min-width: 44; -fx-pref-width: 44; -fx-max-width: 44;
+    -fx-min-height: 44; -fx-pref-height: 44; -fx-max-height: 44;
+    -fx-background-radius: 22;
+    -fx-alignment: center;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #FFFFFF;
+}
+.avatar-bidder { -fx-background-color: linear-gradient(to bottom right, #3563E9, #2563EB); }
+.avatar-seller { -fx-background-color: linear-gradient(to bottom right, #7C3AED, #D97706); }
+
+.account-username {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -auction-text;
+}
+.role-tag {
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 7;
+    -fx-background-radius: 999;
+}
+.role-tag-bidder {
+    -fx-background-color: #3563E926;
+    -fx-text-fill: #3563E9;
+}
+.auction-root.dark .role-tag-bidder {
+    -fx-background-color: #3563E93D;
+    -fx-text-fill: #93B4FF;
+}
+.role-tag-seller {
+    -fx-background-color: #D9770626;
+    -fx-text-fill: #B45309;
+}
+.auction-root.dark .role-tag-seller {
+    -fx-background-color: #F59E0B33;
+    -fx-text-fill: #FCD34D;
+}
+
+/* Mục Đăng xuất màu đỏ nổi bật trong dropdown (tự động thích ứng nền sáng/tối) */
+.menu-item-danger .label {
+    -fx-text-fill: -auction-danger;
+    -fx-font-weight: bold;
+}
+.menu-item-danger:focused {
+    -fx-background-color: -auction-danger-soft;
+}
+.menu-item-danger:focused .label {
+    -fx-text-fill: -auction-danger;
+}
+
+/* Bộ chuyển đổi vai trò Segmented Control chuyên nghiệp (thay radio button cũ) */
+.role-switcher-track {
+    -fx-background-color: -auction-input;
+    -fx-border-color: -auction-border-strong;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 3;
+}
+.role-switch-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: -auction-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 7 14;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-cursor: hand;
+}
+.role-switch-btn:hover {
+    -fx-text-fill: -auction-text;
+    -fx-background-color: -auction-neutral;
+    -fx-effect: none;
+}
+.role-switch-btn-active {
+    -fx-background-color: #3563E9;
+    -fx-text-fill: #FFFFFF;
+}
+.role-switch-btn-active:hover {
+    -fx-background-color: -auction-primary-hover;
+    -fx-text-fill: #FFFFFF;
+}
+.role-switch-btn-seller-active {
+    -fx-background-color: linear-gradient(to right, #7C3AED, #B45309);
+    -fx-text-fill: #FFFFFF;
+}
+.role-switch-btn-seller-active:hover {
+    -fx-opacity: 0.94;
+    -fx-text-fill: #FFFFFF;
+}
+.capability-card {
+    -fx-background-color: -auction-neutral;
+    -fx-border-color: -auction-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 12 14;
+}
+
+/* Giao diện Quản trị Admin & Cảnh báo 7 ngày */
+.avatar-admin {
+    -fx-background-color: linear-gradient(to bottom right, #DC2626, #9333EA);
+}
+.role-tag-admin {
+    -fx-background-color: #DC262629;
+    -fx-text-fill: #DC2626;
+}
+.auction-root.dark .role-tag-admin {
+    -fx-background-color: #F8717133;
+    -fx-text-fill: #FCA5A5;
+}
+.admin-nav-button {
+    -fx-background-color: linear-gradient(to right, #B91C1C, #7C3AED);
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 7 14;
+    -fx-cursor: hand;
+}
+.admin-nav-button:hover {
+    -fx-opacity: 0.92;
+}
+.danger-button {
+    -fx-background-color: -auction-danger-soft;
+    -fx-text-fill: -auction-danger;
+    -fx-border-color: -auction-danger;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-font-weight: bold;
+    -fx-padding: 7 12;
+    -fx-cursor: hand;
+}
+.danger-button:hover {
+    -fx-background-color: -auction-danger;
+    -fx-text-fill: #FFFFFF;
+}
+.warning-pill {
+    -fx-background-color: #F59E0B24;
+    -fx-text-fill: -auction-warning;
+    -fx-border-color: -auction-warning;
+    -fx-border-width: 0.8;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}

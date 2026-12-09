@@ -15,10 +15,13 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -42,10 +45,13 @@ public class AuctionSocketClient implements Closeable {
             int connectedClients) {
     }
 
+    private record PendingRequest(ActionType action, CompletableFuture<SocketResponse> future) {
+    }
+
     private final String host;
     private final int port;
     private final int connectTimeoutMillis;
-    private final Map<String, CompletableFuture<SocketResponse>> pendingRequests;
+    private final Map<String, PendingRequest> pendingRequests;
     private final List<Consumer<SocketResponse>> realtimeListeners;
     private final AtomicBoolean connected;
 
@@ -161,11 +167,37 @@ public class AuctionSocketClient implements Closeable {
 
                 // Nếu là phản hồi trực tiếp cho một Request đang chờ
                 if (reqId != null && this.pendingRequests.containsKey(reqId)) {
-                    CompletableFuture<SocketResponse> future = this.pendingRequests.remove(reqId);
-                    if (future != null) {
-                        future.complete(response);
+                    PendingRequest pending = this.pendingRequests.remove(reqId);
+                    if (pending != null) {
+                        pending.future().complete(response);
                     }
                     continue;
+                }
+
+                // Tương thích ngược với Server phiên bản cũ: khi Server không hỗ trợ Action mới,
+                // Server trả về ERROR với requestId = null. Tự động khớp về request đang chờ
+                // (theo tên action trong thông báo lỗi hoặc nếu chỉ có 1 request đang chờ) để báo lỗi ngay.
+                if (reqId == null && !response.isSuccess() && response.getAction() == ActionType.ERROR
+                        && !this.pendingRequests.isEmpty()) {
+                    String matchedKey = matchUncorrelatedErrorRequestId(response.getMessage());
+                    if (matchedKey != null) {
+                        PendingRequest pending = this.pendingRequests.remove(matchedKey);
+                        if (pending != null) {
+                            String serverMsg = response.getMessage();
+                            String friendlyMsg = (serverMsg != null && !serverMsg.isBlank())
+                                    ? serverMsg + " (Server đang chạy phiên bản cũ hơn Client — hãy cập nhật/deploy lại Server)"
+                                    : "Server đang chạy phiên bản cũ hơn Client và không hỗ trợ thao tác này.";
+                            SocketResponse mapped = new SocketResponse(
+                                    matchedKey,
+                                    ActionType.ERROR,
+                                    false,
+                                    friendlyMsg,
+                                    response.getAuctionId(),
+                                    response.getData());
+                            pending.future().complete(mapped);
+                            continue;
+                        }
+                    }
                 }
 
                 // Nếu là gói tin Realtime Broadcast từ Server đẩy về (BID_UPDATE, STATUS_UPDATE, NOTIFY_UPDATE)
@@ -178,6 +210,21 @@ public class AuctionSocketClient implements Closeable {
         }
     }
 
+    private String matchUncorrelatedErrorRequestId(String errorMessage) {
+        if (errorMessage != null && !errorMessage.isBlank()) {
+            for (Map.Entry<String, PendingRequest> entry : this.pendingRequests.entrySet()) {
+                ActionType action = entry.getValue().action();
+                if (action != null && errorMessage.contains(action.name())) {
+                    return entry.getKey();
+                }
+            }
+        }
+        if (this.pendingRequests.size() == 1) {
+            return this.pendingRequests.keySet().iterator().next();
+        }
+        return null;
+    }
+
     /**
      * Gửi yêu cầu lên Server và nhận kết quả phản hồi đồng bộ (có timeout an toàn).
      */
@@ -186,17 +233,34 @@ public class AuctionSocketClient implements Closeable {
             throw new IllegalStateException("Client chưa kết nối tới AuctionServer!");
         }
         CompletableFuture<SocketResponse> future = new CompletableFuture<>();
-        this.pendingRequests.put(request.getRequestId(), future);
+        this.pendingRequests.put(request.getRequestId(), new PendingRequest(request.getAction(), future));
 
         synchronized (this) {
             this.writer.println(request.toJson());
         }
 
+        long effectiveTimeout = Math.max(500L, timeoutMillis);
         try {
-            return future.get(Math.max(500L, timeoutMillis), TimeUnit.MILLISECONDS);
-        } catch (Exception e) {
+            return future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
             this.pendingRequests.remove(request.getRequestId());
-            return SocketResponse.error(request, "Quá thời gian chờ phản hồi từ Server: " + e.getMessage());
+            long seconds = Math.max(1L, Math.round(effectiveTimeout / 1000.0));
+            return SocketResponse.error(request,
+                    "Quá thời gian chờ phản hồi từ Server (" + seconds + " giây). Vui lòng kiểm tra kết nối mạng hoặc phiên bản Server.");
+        } catch (CancellationException e) {
+            this.pendingRequests.remove(request.getRequestId());
+            return SocketResponse.error(request, "Kết nối tới Server đã bị ngắt trước khi nhận phản hồi.");
+        } catch (InterruptedException e) {
+            this.pendingRequests.remove(request.getRequestId());
+            Thread.currentThread().interrupt();
+            return SocketResponse.error(request, "Yêu cầu tới Server đã bị gián đoạn.");
+        } catch (ExecutionException e) {
+            this.pendingRequests.remove(request.getRequestId());
+            Throwable cause = e.getCause();
+            String detail = (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank())
+                    ? cause.getMessage()
+                    : e.getClass().getSimpleName();
+            return SocketResponse.error(request, "Lỗi nhận phản hồi từ Server: " + detail);
         }
     }
 
@@ -243,8 +307,8 @@ public class AuctionSocketClient implements Closeable {
     @Override
     public synchronized void close() {
         if (this.connected.compareAndSet(true, false)) {
-            for (CompletableFuture<SocketResponse> future : this.pendingRequests.values()) {
-                future.cancel(true);
+            for (PendingRequest pending : this.pendingRequests.values()) {
+                pending.future().cancel(true);
             }
             this.pendingRequests.clear();
             if (this.socket != null && !this.socket.isClosed()) {

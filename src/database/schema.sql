@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS users (
     balance REAL DEFAULT 0.0,
     rating REAL DEFAULT 5.0,
     is_locked INTEGER DEFAULT 0,
+    display_name TEXT,
+    bio TEXT,
+    phone TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -67,8 +70,76 @@ CREATE TABLE IF NOT EXISTS bid_transactions (
     FOREIGN KEY (bidder_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- 5. Bảng theo dõi Seller (seller_followers)
+CREATE TABLE IF NOT EXISTS seller_followers (
+    follower_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (follower_id, seller_id),
+    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 6. Bảng thông báo cho người dùng (notifications)
+CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    seller_id TEXT,
+    auction_id TEXT,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    is_read INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 7. Bảng lịch sử nạp / rút tiền (wallet_transactions)
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    type TEXT CHECK(type IN ('DEPOSIT', 'WITHDRAW')) NOT NULL,
+    amount REAL NOT NULL CHECK(amount > 0),
+    balance_after REAL NOT NULL CHECK(balance_after >= 0),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 8. Bảng hàng đợi sản phẩm chờ Admin phê duyệt (pending_auctions)
+CREATE TABLE IF NOT EXISTS pending_auctions (
+    id TEXT PRIMARY KEY,
+    seller_id TEXT NOT NULL,
+    seller_username TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'ELECTRONICS',
+    starting_price REAL NOT NULL CHECK(starting_price >= 0),
+    min_increment REAL NOT NULL DEFAULT 50000.0,
+    duration_minutes INTEGER NOT NULL DEFAULT 60,
+    status TEXT CHECK(status IN ('PENDING', 'APPROVED', 'REJECTED')) NOT NULL DEFAULT 'PENDING',
+    review_note TEXT DEFAULT '',
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT DEFAULT '',
+    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 9. Bảng cảnh báo vi phạm cho Seller & Bidder (thời hạn 7 ngày, tái phạm lần 2 xóa tài khoản vĩnh viễn)
+CREATE TABLE IF NOT EXISTS user_warnings (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    admin_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- Chỉ mục tối ưu tốc độ truy vấn
 CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);
 CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);
 CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);
 CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bid_transactions(bidder_id);
+CREATE INDEX IF NOT EXISTS idx_followers_seller ON seller_followers(seller_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_wallet_user ON wallet_transactions(user_id);
+CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);
+CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);

@@ -24,16 +24,16 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Chạy máy chủ đấu giá tập trung (hỗ trợ deploy 24/7 trên Cloud Docker/Railway/VPS
- * hoặc chạy cục bộ trên LAN/Public Tunnel).
+ * Chạy máy chủ đấu giá công khai tập trung (deploy 24/7 trên Cloud Docker/Railway/VPS
+ * hoặc chạy chế độ Public Tunnel để mọi thiết bị kết nối chung 1 hệ thống duy nhất).
  *
  * Tham số hỗ trợ:
  * - [port] hoặc --port <port> : Cổng TCP lắng nghe (ưu tiên CLI -> AUCTION_PORT -> PORT -> 8888)
  * - --name <ten-server>       : Tên hiển thị của máy chủ
  * - --bind <ip>               : Địa chỉ bind (mặc định 0.0.0.0 - nhận mọi kết nối mạng)
- * - --public                  : Tự động mở Public TCP Tunnel (Pinggy SSH) khi chạy trên máy cá nhân
+ * - --public                  : Mở Public TCP Tunnel (Pinggy SSH) khi chạy ngoài Cloud Docker
  * - --no-discovery            : Tắt UDP LAN Discovery (dùng khi deploy lên Cloud/Docker)
- * - --no-registry             : Tắt đăng ký danh bạ động (dùng khi chạy Server cố định 24/7)
+ * - --no-registry             : Tắt đăng ký danh bạ động (dùng khi chạy Cloud Server cố định 24/7)
  */
 public class ServerApplication {
 
@@ -42,6 +42,7 @@ public class ServerApplication {
         System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
         ServerConfig config = ServerConfig.parse(args);
         DBConnection db = DBConnection.getInstance();
+        com.auction.server.service.AuthenticationService.ensureDefaultAdminAccount();
         System.out.println("Tài khoản & dữ liệu được lưu bền vững tại: " + db.getDatabaseDisplayPath());
 
         String serverId = "SRV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
@@ -167,29 +168,29 @@ public class ServerApplication {
                                                boolean registryPublished,
                                                ServerEndpoint publicEndpoint) {
         System.out.println("=========================================================================");
-        System.out.println(" BIDION AUCTION SERVER ĐÃ SẴN SÀNG");
+        System.out.println(" BIDION PUBLIC AUCTION SERVER ĐÃ SẴN SÀNG");
         System.out.println(" Tên Server : " + serverName + "  (Bind: " + bindAddress + ":" + port + ")");
+        System.out.println(" Giao thức  : v2.1 (" + com.auction.server.network.protocol.ActionType.values().length
+                + " actions: Admin Queue, Cảnh báo 7 ngày, Gỡ cảnh báo, Xóa phiên/TK, Ép đăng xuất 2 thiết bị)");
         System.out.println("=========================================================================");
-        System.out.println(" 1) Cùng máy (Local)          : 127.0.0.1:" + port);
 
-        if (!lanAddresses.isEmpty()) {
-            System.out.println(" 2) Mạng LAN / Nội bộ         :");
+        if (publicEndpoint != null) {
+            System.out.println(" 1) Địa chỉ công khai (Public): " + publicEndpoint.toAddress());
+        } else {
+            System.out.println(" 1) Chế độ Cloud 24/7         : Đang lắng nghe công khai trên cổng TCP " + port);
+        }
+        if (registryPublished) {
+            System.out.println(" 2) Danh bạ trực tuyến        : ĐÃ ĐĂNG CÔNG KHAI");
+        }
+        if (!lanAddresses.isEmpty() && discoveryEnabled) {
+            System.out.println(" 3) Địa chỉ mạng nội bộ (LAN) :");
             for (NetworkAddressUtil.InterfaceAddressInfo info : lanAddresses) {
                 String tag = info.virtualAdapter() ? "[VPN/Ảo]" : "[LAN/Wi-Fi]";
                 System.out.printf("      %-11s %s:%d  (%s)%n", tag, info.hostAddress(), port, info.interfaceName());
             }
         }
-        if (discoveryEnabled) {
-            System.out.println("    Tự động tìm kiếm LAN      : ĐANG BẬT (UDP " + LanDiscoveryService.DEFAULT_DISCOVERY_PORT + ")");
-        }
-        if (publicEndpoint != null) {
-            System.out.println(" 3) Đường hầm công khai       : " + publicEndpoint.toAddress());
-        }
-        if (registryPublished) {
-            System.out.println(" 4) Danh bạ trực tuyến        : ĐÃ ĐĂNG CÔNG KHAI");
-        }
         System.out.println("-------------------------------------------------------------------------");
-        System.out.println(" Server đang lắng nghe kết nối TCP trên cổng " + port + ". Nhấn Ctrl+C để dừng.");
+        System.out.println(" Server công khai đang lắng nghe TCP trên cổng " + port + ". Nhấn Ctrl+C để dừng.");
         System.out.println("=========================================================================");
     }
 
@@ -208,14 +209,19 @@ public class ServerApplication {
             boolean lanDiscovery = true;
             boolean globalRegistry = true;
 
+            boolean explicitNoDiscovery = false;
+            boolean explicitNoRegistry = false;
+
             for (int i = 0; i < args.length; i++) {
                 String arg = args[i];
                 if ("--public".equalsIgnoreCase(arg)) {
                     publicTunnel = true;
                 } else if ("--no-discovery".equalsIgnoreCase(arg)) {
                     lanDiscovery = false;
+                    explicitNoDiscovery = true;
                 } else if ("--no-registry".equalsIgnoreCase(arg)) {
                     globalRegistry = false;
+                    explicitNoRegistry = true;
                 } else if ("--port".equalsIgnoreCase(arg) && i + 1 < args.length) {
                     port = Integer.parseInt(args[++i]);
                 } else if (arg.startsWith("--port=")) {
@@ -231,6 +237,10 @@ public class ServerApplication {
                 } else if (!arg.startsWith("-")) {
                     port = Integer.parseInt(arg);
                 }
+            }
+            // Không chạy chế độ server cục bộ thuần túy: nếu chạy trực tiếp (không phải Cloud Docker --no-discovery --no-registry), luôn bật --public
+            if (!explicitNoDiscovery && !explicitNoRegistry) {
+                publicTunnel = true;
             }
             return new ServerConfig(bind, port, name, publicTunnel, lanDiscovery, globalRegistry);
         }

@@ -8,6 +8,8 @@ import com.auction.client.ui.PasswordInput;
 import com.auction.client.ui.SkinShowcase;
 import com.auction.server.network.ServerEndpoint;
 import com.auction.server.network.protocol.SocketResponse;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -24,6 +26,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 import static com.auction.client.ui.AuctionTheme.label;
 
@@ -32,25 +35,53 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Màn hình đăng ký và đăng nhập qua Socket kết nối trực tiếp vào máy chủ dùng chung duy nhất
- * (được cấu hình trong auction-server.properties hoặc tham số --server).
+ * Màn hình đăng nhập và đăng ký 3 bước qua Socket cho nhiều người dùng đồng thời:
+ * Bước 1: Nhập Email -> Hệ thống gửi mã OTP 6 chữ số về đúng email đó
+ * Bước 2: Nhập chính xác mã OTP để xác minh email
+ * Bước 3: Thiết lập tên đăng nhập & mật khẩu để hoàn tất tạo tài khoản
  */
 public class AuthenticationController implements AutoCloseable {
     private final VBox view = new VBox(16);
     private final ScrollPane scrollPane = new ScrollPane(view);
     private final TextField loginName = new TextField();
     private final PasswordField loginPassword = new PasswordField();
+
+    // Bước 1 đăng ký: Nhập email
+    private final TextField emailField = new TextField();
+    // Bước 2 đăng ký: Nhập mã OTP
+    private final TextField otpField = new TextField();
+    private final Label otpTargetLabel = new Label();
+    private final Button resendOtpButton = new Button("Gửi lại mã OTP");
+    // Bước 3 đăng ký: Thiết lập tên đăng nhập & mật khẩu sau khi OTP hợp lệ
+    private final Label verifiedEmailBadge = new Label();
     private final TextField registerName = new TextField();
-    private final TextField email = new TextField();
     private final PasswordField registerPassword = new PasswordField();
     private final PasswordField confirmation = new PasswordField();
+
     private final PasswordInput loginPasswordInput = new PasswordInput(loginPassword);
     private final PasswordInput registerPasswordInput = new PasswordInput(registerPassword);
     private final PasswordInput confirmationInput = new PasswordInput(confirmation);
+
+    // Luồng Quên mật khẩu (3 bước: Email -> OTP -> Đặt mật khẩu mới)
+    private final TextField resetEmailField = new TextField();
+    private final TextField resetOtpField = new TextField();
+    private final Label resetOtpTargetLabel = new Label();
+    private final Button resendResetOtpButton = new Button("Gửi lại mã OTP");
+    private final Label resetVerifiedEmailBadge = new Label();
+    private final PasswordField resetNewPassword = new PasswordField();
+    private final PasswordField resetConfirmPassword = new PasswordField();
+    private final PasswordInput resetNewPasswordInput = new PasswordInput(resetNewPassword);
+    private final PasswordInput resetConfirmPasswordInput = new PasswordInput(resetConfirmPassword);
+
     private final Label message = new Label();
     private final VBox formHost = new VBox();
     private final SkinShowcase skinShowcase = new SkinShowcase();
     private Consumer<Boolean> showForm;
+    private Runnable showOtpStep;
+    private Runnable showPasswordSetupStep;
+    private Runnable showForgotStep1;
+    private Runnable showForgotStep2;
+    private Runnable showForgotStep3;
     private final AuthenticationClientService service = new AuthenticationClientService();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "Auction-Authentication");
@@ -60,6 +91,13 @@ public class AuthenticationController implements AutoCloseable {
     private final Consumer<AuthenticatedSession> onLogin;
     private final ServerEndpoint targetEndpoint;
     private Task<SocketResponse> pendingTask;
+    private Timeline resendCountdown;
+    private int resendRemainingSeconds;
+    private Button activeResendButton;
+    private String pendingEmail;
+    private String verifiedToken;
+    private String pendingResetEmail;
+    private String verifiedResetToken;
     private boolean closed;
 
     public AuthenticationController(Consumer<AuthenticatedSession> onLogin) {
@@ -78,33 +116,30 @@ public class AuthenticationController implements AutoCloseable {
         Label introduction = label("Đăng nhập để khám phá các phiên đấu giá.", "muted");
         introduction.setWrapText(true);
 
+        // === FORM ĐĂNG NHẬP ===
         Button login = new Button("Đăng nhập");
         login.setId("auth-login-button");
         login.getStyleClass().add("primary-button");
         login.setMaxWidth(Double.MAX_VALUE);
-        login.setOnAction(event -> submit(false));
-        loginPassword.setOnAction(event -> submit(false));
+        login.setOnAction(event -> submitLogin());
+        loginPassword.setOnAction(event -> submitLogin());
         loginName.setPromptText("Nhập tên đăng nhập");
         loginPassword.setPromptText("Nhập mật khẩu của bạn");
-        VBox loginForm = new VBox(10, label("Tên đăng nhập", "field-caption"), loginName,
-                label("Mật khẩu", "field-caption"), loginPasswordInput, login);
-        VBox.setMargin(login, new Insets(10, 0, 0, 0));
 
-        Button register = new Button("Tạo tài khoản");
-        register.setId("auth-register-button");
-        register.getStyleClass().add("primary-button");
-        register.setMaxWidth(Double.MAX_VALUE);
-        register.setOnAction(event -> submit(true));
-        Label hint = label("Tên gồm 3–32 chữ cái không dấu, số hoặc _. Mật khẩu từ 8–128 ký tự.", "form-hint");
-        hint.setWrapText(true);
-        registerName.setPromptText("Ví dụ: nguyen_an");
-        email.setPromptText("ban@example.com");
-        registerPassword.setPromptText("Ít nhất 8 ký tự");
-        confirmation.setPromptText("Nhập lại mật khẩu");
-        VBox registerForm = new VBox(8, label("Tên đăng nhập", "field-caption"), registerName,
-                label("Email", "field-caption"), email, label("Mật khẩu", "field-caption"), registerPasswordInput,
-                label("Nhập lại mật khẩu", "field-caption"), confirmationInput, hint, register);
-        VBox.setMargin(register, new Insets(8, 0, 0, 0));
+        Hyperlink forgotPasswordLink = new Hyperlink("Quên mật khẩu?");
+        forgotPasswordLink.setId("auth-forgot-password-link");
+        forgotPasswordLink.getStyleClass().add("account-link");
+        forgotPasswordLink.setOnAction(event -> showForgotStep1.run());
+        HBox forgotRow = new HBox(forgotPasswordLink);
+        forgotRow.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox loginForm = new VBox(10,
+                label("Tên đăng nhập", "field-caption"), loginName,
+                label("Mật khẩu", "field-caption"), loginPasswordInput,
+                forgotRow,
+                login);
+        VBox.setMargin(login, new Insets(4, 0, 0, 0));
+
         Hyperlink createAccount = new Hyperlink("Tạo tài khoản");
         createAccount.setId("auth-create-account-link");
         createAccount.getStyleClass().add("account-link");
@@ -114,32 +149,292 @@ public class AuthenticationController implements AutoCloseable {
         VBox.setMargin(registrationPrompt, new Insets(8, 0, 0, 0));
         loginForm.getChildren().add(registrationPrompt);
 
+        // === BƯỚC 1/3 ĐĂNG KÝ: NHẬP EMAIL ===
+        emailField.setId("auth-email-field");
+        emailField.setPromptText("nhap-email-cua-ban@gmail.com");
+        emailField.setOnAction(event -> requestRegistrationOtp());
+
+        Button sendOtpButton = new Button("Gửi mã OTP xác minh  →");
+        sendOtpButton.setId("auth-register-button");
+        sendOtpButton.getStyleClass().add("primary-button");
+        sendOtpButton.setMaxWidth(Double.MAX_VALUE);
+        sendOtpButton.setOnAction(event -> requestRegistrationOtp());
+
+        Label step1Hint = label(
+                "Bước 1/3: Nhập địa chỉ email cá nhân của bạn. Hệ thống sẽ gửi mã OTP 6 chữ số đến đúng email này để xác minh trước khi đặt mật khẩu.",
+                "form-hint");
+        step1Hint.setWrapText(true);
+
         Hyperlink returnToLogin = new Hyperlink("Đăng nhập");
         returnToLogin.setId("auth-return-login-link");
         returnToLogin.getStyleClass().add("account-link");
         returnToLogin.setOnAction(event -> showForm.accept(false));
         HBox loginPrompt = new HBox(3, label("Bạn đã có tài khoản?", "muted"), returnToLogin);
         loginPrompt.setAlignment(Pos.CENTER);
-        registerForm.getChildren().add(loginPrompt);
 
+        VBox step1EmailForm = new VBox(10,
+                label("BƯỚC 1/3 · NHẬP EMAIL", "eyebrow"),
+                label("Email đăng ký", "field-caption"), emailField,
+                step1Hint,
+                sendOtpButton,
+                loginPrompt);
+        VBox.setMargin(sendOtpButton, new Insets(6, 0, 0, 0));
+
+        // === BƯỚC 2/3 ĐĂNG KÝ: NHẬP MÃ OTP ===
+        otpTargetLabel.getStyleClass().add("form-hint");
+        otpTargetLabel.setWrapText(true);
+        otpField.setId("auth-otp-field");
+        otpField.setPromptText("Nhập chính xác 6 chữ số OTP");
+        otpField.setOnAction(event -> verifyOtpStep());
+
+        Button verifyOtpButton = new Button("Xác minh mã OTP  →");
+        verifyOtpButton.setId("auth-verify-otp-button");
+        verifyOtpButton.getStyleClass().add("primary-button");
+        verifyOtpButton.setMaxWidth(Double.MAX_VALUE);
+        verifyOtpButton.setOnAction(event -> verifyOtpStep());
+
+        resendOtpButton.getStyleClass().add("ghost-button");
+        resendOtpButton.setMaxWidth(Double.MAX_VALUE);
+        resendOtpButton.setOnAction(event -> resendRegistrationOtp());
+
+        Button backToEmailBtn = new Button("← Đổi email khác");
+        backToEmailBtn.getStyleClass().add("ghost-button");
+        backToEmailBtn.setMaxWidth(Double.MAX_VALUE);
+        backToEmailBtn.setOnAction(event -> {
+            stopResendCountdown();
+            otpField.clear();
+            verifiedToken = null;
+            formHost.getChildren().setAll(step1EmailForm);
+            title.setText("Tạo tài khoản mới");
+            introduction.setText("Bước 1/3: Nhập email của bạn để nhận mã OTP xác minh.");
+            message.setText("");
+            emailField.requestFocus();
+        });
+
+        HBox otpActions = new HBox(8, backToEmailBtn, resendOtpButton);
+        HBox.setHgrow(backToEmailBtn, Priority.ALWAYS);
+        HBox.setHgrow(resendOtpButton, Priority.ALWAYS);
+
+        VBox step2OtpForm = new VBox(10,
+                label("BƯỚC 2/3 · XÁC MINH OTP", "eyebrow"),
+                otpTargetLabel,
+                label("Mã xác minh OTP (6 chữ số)", "field-caption"), otpField,
+                verifyOtpButton,
+                otpActions);
+        VBox.setMargin(verifyOtpButton, new Insets(6, 0, 0, 0));
+
+        // === BƯỚC 3/3 ĐĂNG KÝ: THIẾT LẬP TÊN ĐĂNG NHẬP & MẬT KHẨU ===
+        verifiedEmailBadge.getStyleClass().add("message-success");
+        verifiedEmailBadge.setWrapText(true);
+        registerName.setPromptText("Ví dụ: nguyen_an (3–32 ký tự không dấu)");
+        registerPassword.setPromptText("Ít nhất 8 ký tự");
+        confirmation.setPromptText("Nhập lại mật khẩu");
+        confirmation.setOnAction(event -> completeRegistrationStep());
+
+        Label step3Hint = label("Tên đăng nhập gồm 3–32 chữ cái không dấu, số hoặc dấu _. Mật khẩu dài 8–128 ký tự.", "form-hint");
+        step3Hint.setWrapText(true);
+
+        Button finishRegisterBtn = new Button("Hoàn tất tạo tài khoản");
+        finishRegisterBtn.setId("auth-finish-register-button");
+        finishRegisterBtn.getStyleClass().add("primary-button");
+        finishRegisterBtn.setMaxWidth(Double.MAX_VALUE);
+        finishRegisterBtn.setOnAction(event -> completeRegistrationStep());
+
+        Button cancelRegBtn = new Button("← Bắt đầu lại");
+        cancelRegBtn.getStyleClass().add("ghost-button");
+        cancelRegBtn.setMaxWidth(Double.MAX_VALUE);
+        cancelRegBtn.setOnAction(event -> showForm.accept(true));
+
+        VBox step3PasswordForm = new VBox(8,
+                label("BƯỚC 3/3 · THIẾT LẬP MẬT KHẨU", "eyebrow"),
+                verifiedEmailBadge,
+                label("Tên đăng nhập", "field-caption"), registerName,
+                label("Mật khẩu mới", "field-caption"), registerPasswordInput,
+                label("Nhập lại mật khẩu", "field-caption"), confirmationInput,
+                step3Hint,
+                finishRegisterBtn,
+                cancelRegBtn);
+        VBox.setMargin(finishRegisterBtn, new Insets(6, 0, 0, 0));
+
+        // === LUỒNG QUÊN MẬT KHẨU (3 BƯỚC: EMAIL -> OTP -> ĐẶT MẬT KHẨU MỚI) ===
+        resetEmailField.setId("auth-reset-email-field");
+        resetEmailField.setPromptText("Nhập email đã đăng ký tài khoản");
+        resetEmailField.setOnAction(event -> requestPasswordResetOtp());
+
+        Button sendResetOtpBtn = new Button("Gửi mã OTP khôi phục  →");
+        sendResetOtpBtn.setId("auth-reset-send-otp-button");
+        sendResetOtpBtn.getStyleClass().add("primary-button");
+        sendResetOtpBtn.setMaxWidth(Double.MAX_VALUE);
+        sendResetOtpBtn.setOnAction(event -> requestPasswordResetOtp());
+
+        Button backToLoginFromReset = new Button("← Quay lại đăng nhập");
+        backToLoginFromReset.getStyleClass().add("ghost-button");
+        backToLoginFromReset.setMaxWidth(Double.MAX_VALUE);
+        backToLoginFromReset.setOnAction(event -> showForm.accept(false));
+
+        Label forgotStep1Hint = label(
+                "Bước 1/3: Nhập email đã liên kết với tài khoản. Hệ thống sẽ gửi mã OTP 6 chữ số để xác minh trước khi đặt mật khẩu mới.",
+                "form-hint");
+        forgotStep1Hint.setWrapText(true);
+
+        VBox forgotStep1Form = new VBox(10,
+                label("KHÔI PHỤC MẬT KHẨU · BƯỚC 1/3", "eyebrow"),
+                label("Email tài khoản", "field-caption"), resetEmailField,
+                forgotStep1Hint,
+                sendResetOtpBtn,
+                backToLoginFromReset);
+        VBox.setMargin(sendResetOtpBtn, new Insets(6, 0, 0, 0));
+
+        resetOtpTargetLabel.getStyleClass().add("form-hint");
+        resetOtpTargetLabel.setWrapText(true);
+        resetOtpField.setId("auth-reset-otp-field");
+        resetOtpField.setPromptText("Nhập chính xác 6 chữ số OTP");
+        resetOtpField.setOnAction(event -> verifyPasswordResetOtpStep());
+
+        Button verifyResetOtpBtn = new Button("Xác minh mã OTP  →");
+        verifyResetOtpBtn.setId("auth-reset-verify-otp-button");
+        verifyResetOtpBtn.getStyleClass().add("primary-button");
+        verifyResetOtpBtn.setMaxWidth(Double.MAX_VALUE);
+        verifyResetOtpBtn.setOnAction(event -> verifyPasswordResetOtpStep());
+
+        resendResetOtpButton.getStyleClass().add("ghost-button");
+        resendResetOtpButton.setMaxWidth(Double.MAX_VALUE);
+        resendResetOtpButton.setOnAction(event -> resendPasswordResetOtp());
+
+        Button backToResetEmailBtn = new Button("← Đổi email khác");
+        backToResetEmailBtn.getStyleClass().add("ghost-button");
+        backToResetEmailBtn.setMaxWidth(Double.MAX_VALUE);
+        backToResetEmailBtn.setOnAction(event -> showForgotStep1.run());
+
+        HBox resetOtpActions = new HBox(8, backToResetEmailBtn, resendResetOtpButton);
+        HBox.setHgrow(backToResetEmailBtn, Priority.ALWAYS);
+        HBox.setHgrow(resendResetOtpButton, Priority.ALWAYS);
+
+        VBox forgotStep2Form = new VBox(10,
+                label("KHÔI PHỤC MẬT KHẨU · BƯỚC 2/3", "eyebrow"),
+                resetOtpTargetLabel,
+                label("Mã xác minh OTP (6 chữ số)", "field-caption"), resetOtpField,
+                verifyResetOtpBtn,
+                resetOtpActions);
+        VBox.setMargin(verifyResetOtpBtn, new Insets(6, 0, 0, 0));
+
+        resetVerifiedEmailBadge.getStyleClass().add("message-success");
+        resetVerifiedEmailBadge.setWrapText(true);
+        resetNewPassword.setPromptText("Mật khẩu mới (ít nhất 8 ký tự)");
+        resetConfirmPassword.setPromptText("Nhập lại mật khẩu mới");
+        resetConfirmPassword.setOnAction(event -> completePasswordResetStep());
+
+        Button saveNewPasswordBtn = new Button("Đặt lại mật khẩu");
+        saveNewPasswordBtn.setId("auth-reset-submit-button");
+        saveNewPasswordBtn.getStyleClass().add("primary-button");
+        saveNewPasswordBtn.setMaxWidth(Double.MAX_VALUE);
+        saveNewPasswordBtn.setOnAction(event -> completePasswordResetStep());
+
+        Button cancelResetBtn = new Button("← Quay lại đăng nhập");
+        cancelResetBtn.getStyleClass().add("ghost-button");
+        cancelResetBtn.setMaxWidth(Double.MAX_VALUE);
+        cancelResetBtn.setOnAction(event -> showForm.accept(false));
+
+        VBox forgotStep3Form = new VBox(10,
+                label("KHÔI PHỤC MẬT KHẨU · BƯỚC 3/3", "eyebrow"),
+                resetVerifiedEmailBadge,
+                label("Mật khẩu mới", "field-caption"), resetNewPasswordInput,
+                label("Nhập lại mật khẩu mới", "field-caption"), resetConfirmPasswordInput,
+                saveNewPasswordBtn,
+                cancelResetBtn);
+        VBox.setMargin(saveNewPasswordBtn, new Insets(6, 0, 0, 0));
+
+        // === ĐIỀU HƯỚNG GIỮA CÁC BƯỚC ===
         showForm = registering -> {
             if (closed || formHost.isDisabled()) {
                 return;
             }
+            stopResendCountdown();
             clearPasswords();
-            formHost.getChildren().setAll(registering ? registerForm : loginForm);
+            otpField.clear();
+            resetOtpField.clear();
+            registerName.clear();
+            pendingEmail = null;
+            verifiedToken = null;
+            pendingResetEmail = null;
+            verifiedResetToken = null;
+            formHost.getChildren().setAll(registering ? step1EmailForm : loginForm);
             title.setText(registering ? "Tạo tài khoản mới" : "Chào mừng trở lại");
-            introduction.setText(registering ? "Một tài khoản. Khởi đầu nhiều cơ hội."
+            introduction.setText(registering
+                    ? "Bước 1/3: Nhập email của bạn để nhận mã OTP xác minh."
                     : "Đăng nhập để khám phá các phiên đấu giá.");
             message.setText("");
+            if (registering) {
+                emailField.requestFocus();
+            }
         };
+
+        showOtpStep = () -> {
+            otpField.clear();
+            otpTargetLabel.setText("Mã OTP gồm 6 chữ số đã được gửi tới " + pendingEmail
+                    + ". Vui lòng mở hộp thư (kể cả mục Spam/Thư rác) và nhập chính xác mã để tiếp tục thiết lập mật khẩu.");
+            formHost.getChildren().setAll(step2OtpForm);
+            title.setText("Nhập mã xác minh OTP");
+            introduction.setText("Bước 2/3: Xác minh chính xác mã OTP trước khi đặt mật khẩu.");
+            startResendCountdown(resendOtpButton, 30);
+            otpField.requestFocus();
+        };
+
+        showPasswordSetupStep = () -> {
+            stopResendCountdown();
+            clearPasswords();
+            verifiedEmailBadge.setText("✓ Email đã xác minh thành công: " + pendingEmail);
+            formHost.getChildren().setAll(step3PasswordForm);
+            title.setText("Thiết lập tài khoản");
+            introduction.setText("Bước 3/3: Đặt tên đăng nhập và mật khẩu để hoàn tất đăng ký.");
+            registerName.requestFocus();
+        };
+
+        showForgotStep1 = () -> {
+            if (closed || formHost.isDisabled()) {
+                return;
+            }
+            stopResendCountdown();
+            clearPasswords();
+            resetOtpField.clear();
+            pendingResetEmail = null;
+            verifiedResetToken = null;
+            formHost.getChildren().setAll(forgotStep1Form);
+            title.setText("Quên mật khẩu");
+            introduction.setText("Bước 1/3: Nhập email đã đăng ký để nhận mã OTP khôi phục.");
+            message.setText("");
+            resetEmailField.requestFocus();
+        };
+
+        showForgotStep2 = () -> {
+            resetOtpField.clear();
+            resetOtpTargetLabel.setText("Mã OTP khôi phục đã được gửi tới " + pendingResetEmail
+                    + ". Vui lòng kiểm tra hộp thư (kể cả Spam) và nhập chính xác 6 chữ số để đặt mật khẩu mới.");
+            formHost.getChildren().setAll(forgotStep2Form);
+            title.setText("Xác minh mã OTP");
+            introduction.setText("Bước 2/3: Xác nhận OTP trước khi tạo mật khẩu mới.");
+            startResendCountdown(resendResetOtpButton, 30);
+            resetOtpField.requestFocus();
+        };
+
+        showForgotStep3 = () -> {
+            stopResendCountdown();
+            clearPasswords();
+            resetVerifiedEmailBadge.setText("✓ Đã xác minh email: " + pendingResetEmail);
+            formHost.getChildren().setAll(forgotStep3Form);
+            title.setText("Đặt mật khẩu mới");
+            introduction.setText("Bước 3/3: Nhập mật khẩu mới cho tài khoản của bạn.");
+            resetNewPassword.requestFocus();
+        };
+
         showForm.accept(false);
         message.setWrapText(true);
         message.getStyleClass().add("message");
         message.setMinHeight(28);
         message.textProperty().addListener((observable, before, text) -> {
             message.getStyleClass().removeAll("message-error", "message-success");
-            if (text.startsWith("Đăng ký thành công")) {
+            if (text.startsWith("Đăng ký thành công") || text.startsWith("Xác minh mã OTP thành công")
+                    || text.startsWith("Đã gửi mã") || text.startsWith("Đặt lại mật khẩu thành công")) {
                 message.getStyleClass().add("message-success");
             } else if (!text.isEmpty() && !text.startsWith("Đang")) {
                 message.getStyleClass().add("message-error");
@@ -180,12 +475,13 @@ public class AuthenticationController implements AutoCloseable {
             heroTitle.setStyle(compact ? "-fx-font-size: 30px;" : "");
             card.setMaxWidth(compact ? 600 : 440);
         });
+
         Button signIn = new Button("Đăng nhập");
         signIn.getStyleClass().add("ghost-button");
         signIn.setOnAction(event -> { showForm.accept(false); loginName.requestFocus(); });
         Button signUp = new Button("Tạo tài khoản  →");
         signUp.getStyleClass().add("primary-button");
-        signUp.setOnAction(event -> { showForm.accept(true); registerName.requestFocus(); });
+        signUp.setOnAction(event -> { showForm.accept(true); emailField.requestFocus(); });
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox navigation = new HBox(12, AuctionTheme.brand(), spacer, AuctionTheme.themeToggle(), signIn, signUp);
@@ -204,30 +500,31 @@ public class AuthenticationController implements AutoCloseable {
         return scrollPane;
     }
 
-    private void submit(boolean register) {
+    /** Hiển thị thông báo từ bên ngoài (ví dụ khi tài khoản bị Admin xóa vĩnh viễn và đăng xuất bắt buộc). */
+    public void showExternalNotice(String text) {
+        if (!closed && text != null && !text.isBlank()) {
+            message.setText(text);
+        }
+    }
+
+    private void submitLogin() {
         if (closed || (pendingTask != null && pendingTask.isRunning())) {
             return;
         }
         String serverHost = targetEndpoint.host();
         int serverPort = targetEndpoint.port();
-
-        String username = (register ? registerName : loginName).getText().trim();
-        String password = (register ? registerPassword : loginPassword).getText();
-        String emailAddress = email.getText().trim();
+        String username = loginName.getText().trim();
+        String password = loginPassword.getText();
         if (username.isEmpty() || password.isEmpty()) {
             message.setText("Vui lòng nhập tên đăng nhập và mật khẩu.");
             return;
         }
-        if (register && (!password.equals(confirmation.getText()) || emailAddress.isEmpty())) {
-            message.setText("Vui lòng nhập email và xác nhận mật khẩu trùng khớp.");
-            return;
-        }
         setBusy(true);
-        message.setText(register ? "Đang tạo tài khoản…" : "Đang đăng nhập…");
+        message.setText("Đang đăng nhập…");
         Task<SocketResponse> task = new Task<>() {
             @Override
             protected SocketResponse call() throws Exception {
-                return service.submit(serverHost, serverPort, register, username, password, emailAddress);
+                return service.login(serverHost, serverPort, username, password);
             }
         };
         pendingTask = task;
@@ -238,21 +535,14 @@ public class AuthenticationController implements AutoCloseable {
             setBusy(false);
             clearPasswords();
             ConnectionPreferences.save(targetEndpoint);
-            if (register) {
-                loginName.setText(username);
-                showForm.accept(false);
-                message.setText("Đăng ký thành công! Nhập mật khẩu để đăng nhập.");
-                loginPassword.requestFocus();
-            } else {
-                var data = task.getValue().getData();
-                String userId = data.get("userId") != null ? String.valueOf(data.get("userId")) : "";
-                String role = data.get("role") != null ? String.valueOf(data.get("role")) : "BIDDER";
-                onLogin.accept(new AuthenticatedSession(
-                        userId,
-                        String.valueOf(data.get("username")),
-                        role,
-                        serverHost, serverPort, service.getClient()));
-            }
+            var data = task.getValue().getData();
+            String userId = data.get("userId") != null ? String.valueOf(data.get("userId")) : "";
+            String role = data.get("role") != null ? String.valueOf(data.get("role")) : "BIDDER";
+            onLogin.accept(new AuthenticatedSession(
+                    userId,
+                    String.valueOf(data.get("username")),
+                    role,
+                    serverHost, serverPort, service.getClient()));
             pendingTask = null;
         });
         task.setOnFailed(event -> {
@@ -266,6 +556,398 @@ public class AuthenticationController implements AutoCloseable {
         executor.execute(task);
     }
 
+    /** Bước 1: Nhập Email -> gửi mã OTP 6 chữ số tới đúng email đó. */
+    private void requestRegistrationOtp() {
+        if (closed || (pendingTask != null && pendingTask.isRunning())) {
+            return;
+        }
+        String emailAddress = emailField.getText().trim();
+        if (emailAddress.isEmpty() || !emailAddress.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            message.setText("Vui lòng nhập địa chỉ email hợp lệ để nhận mã OTP.");
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang gửi mã OTP đến " + emailAddress + "…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.requestRegisterOtp(serverHost, serverPort, emailAddress);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            pendingEmail = emailAddress;
+            verifiedToken = null;
+            showOtpStep.run();
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Không thể gửi OTP: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    private void resendRegistrationOtp() {
+        if (closed || (pendingTask != null && pendingTask.isRunning()) || pendingEmail == null) {
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang gửi lại mã OTP…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.requestRegisterOtp(serverHost, serverPort, pendingEmail);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            startResendCountdown(resendOtpButton, 30);
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Gửi lại OTP thất bại: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    /** Bước 2: Xác minh mã OTP đúng mới mở Bước 3 thiết lập mật khẩu. */
+    private void verifyOtpStep() {
+        if (closed || (pendingTask != null && pendingTask.isRunning()) || pendingEmail == null) {
+            return;
+        }
+        String otpCode = otpField.getText().trim();
+        if (!otpCode.matches("\\d{6}")) {
+            message.setText("Vui lòng nhập chính xác mã OTP gồm 6 chữ số đã gửi về email.");
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang xác minh mã OTP…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.verifyRegisterOtp(serverHost, serverPort, pendingEmail, otpCode);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            Object tokenObj = task.getValue().getData().get("verificationToken");
+            if (tokenObj == null || String.valueOf(tokenObj).isBlank()) {
+                message.setText("Phản hồi xác minh OTP không hợp lệ. Vui lòng thử lại.");
+                pendingTask = null;
+                return;
+            }
+            verifiedToken = String.valueOf(tokenObj);
+            showPasswordSetupStep.run();
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Xác minh OTP thất bại: " + task.getException().getMessage());
+                otpField.selectAll();
+                otpField.requestFocus();
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    /** Bước 3: Thiết lập tên đăng nhập & mật khẩu để hoàn tất tạo tài khoản. */
+    private void completeRegistrationStep() {
+        if (closed || (pendingTask != null && pendingTask.isRunning())
+                || pendingEmail == null || verifiedToken == null) {
+            return;
+        }
+        String username = registerName.getText().trim();
+        String password = registerPassword.getText();
+        String confirm = confirmation.getText();
+        if (username.isEmpty() || password.isEmpty()) {
+            message.setText("Vui lòng nhập tên đăng nhập và mật khẩu.");
+            return;
+        }
+        if (password.length() < 8 || password.length() > 128) {
+            message.setText("Mật khẩu phải dài từ 8 đến 128 ký tự.");
+            return;
+        }
+        if (!password.equals(confirm)) {
+            message.setText("Mật khẩu xác nhận không trùng khớp.");
+            return;
+        }
+
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang tạo tài khoản…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.completeRegistration(serverHost, serverPort,
+                        username, password, pendingEmail, verifiedToken);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            ConnectionPreferences.save(targetEndpoint);
+            loginName.setText(username);
+            showForm.accept(false);
+            message.setText("Đăng ký thành công! Bạn có thể đăng nhập bằng mật khẩu vừa tạo.");
+            loginPassword.requestFocus();
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Tạo tài khoản thất bại: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    /** Quên mật khẩu - Bước 1: Nhập email và gửi mã OTP khôi phục. */
+    private void requestPasswordResetOtp() {
+        if (closed || (pendingTask != null && pendingTask.isRunning())) {
+            return;
+        }
+        String emailAddress = resetEmailField.getText().trim();
+        if (emailAddress.isEmpty() || !emailAddress.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            message.setText("Vui lòng nhập địa chỉ email hợp lệ đã đăng ký tài khoản.");
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang gửi mã OTP khôi phục tới " + emailAddress + "…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.requestPasswordResetOtp(serverHost, serverPort, emailAddress);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            pendingResetEmail = emailAddress;
+            verifiedResetToken = null;
+            showForgotStep2.run();
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Không thể gửi OTP: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    private void resendPasswordResetOtp() {
+        if (closed || (pendingTask != null && pendingTask.isRunning()) || pendingResetEmail == null) {
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang gửi lại mã OTP khôi phục…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.requestPasswordResetOtp(serverHost, serverPort, pendingResetEmail);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            startResendCountdown(resendResetOtpButton, 30);
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Gửi lại OTP thất bại: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    /** Quên mật khẩu - Bước 2: Xác minh mã OTP trước khi cho đặt mật khẩu mới. */
+    private void verifyPasswordResetOtpStep() {
+        if (closed || (pendingTask != null && pendingTask.isRunning()) || pendingResetEmail == null) {
+            return;
+        }
+        String otpCode = resetOtpField.getText().trim();
+        if (!otpCode.matches("\\d{6}")) {
+            message.setText("Vui lòng nhập chính xác mã OTP gồm 6 chữ số đã gửi về email.");
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang xác minh mã OTP…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.verifyPasswordResetOtp(serverHost, serverPort, pendingResetEmail, otpCode);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            Object tokenObj = task.getValue().getData().get("resetToken");
+            if (tokenObj == null || String.valueOf(tokenObj).isBlank()) {
+                message.setText("Phản hồi xác minh OTP không hợp lệ. Vui lòng thử lại.");
+                pendingTask = null;
+                return;
+            }
+            verifiedResetToken = String.valueOf(tokenObj);
+            showForgotStep3.run();
+            message.setText(task.getValue().getMessage());
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Xác minh OTP thất bại: " + task.getException().getMessage());
+                resetOtpField.selectAll();
+                resetOtpField.requestFocus();
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    /** Quên mật khẩu - Bước 3: Lưu mật khẩu mới sau khi đã xác minh OTP. */
+    private void completePasswordResetStep() {
+        if (closed || (pendingTask != null && pendingTask.isRunning())
+                || pendingResetEmail == null || verifiedResetToken == null) {
+            return;
+        }
+        String newPass = resetNewPassword.getText();
+        String confirm = resetConfirmPassword.getText();
+        if (newPass.length() < 8 || newPass.length() > 128) {
+            message.setText("Mật khẩu mới phải dài từ 8 đến 128 ký tự.");
+            return;
+        }
+        if (!newPass.equals(confirm)) {
+            message.setText("Mật khẩu xác nhận không trùng khớp.");
+            return;
+        }
+        String serverHost = targetEndpoint.host();
+        int serverPort = targetEndpoint.port();
+        setBusy(true);
+        message.setText("Đang cập nhật mật khẩu mới…");
+        Task<SocketResponse> task = new Task<>() {
+            @Override
+            protected SocketResponse call() throws Exception {
+                return service.resetPassword(serverHost, serverPort, pendingResetEmail, verifiedResetToken, newPass);
+            }
+        };
+        pendingTask = task;
+        task.setOnSucceeded(event -> {
+            if (closed) {
+                return;
+            }
+            setBusy(false);
+            Object usernameObj = task.getValue().getData().get("username");
+            showForm.accept(false);
+            if (usernameObj != null && !String.valueOf(usernameObj).isBlank()) {
+                loginName.setText(String.valueOf(usernameObj));
+            }
+            message.setText("Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.");
+            loginPassword.requestFocus();
+            pendingTask = null;
+        });
+        task.setOnFailed(event -> {
+            if (!closed) {
+                setBusy(false);
+                message.setText("Đặt lại mật khẩu thất bại: " + task.getException().getMessage());
+                pendingTask = null;
+            }
+        });
+        executor.execute(task);
+    }
+
+    private void startResendCountdown(Button targetButton, int seconds) {
+        stopResendCountdown();
+        activeResendButton = targetButton;
+        resendRemainingSeconds = seconds;
+        targetButton.setDisable(true);
+        targetButton.setText("Gửi lại (" + resendRemainingSeconds + "s)");
+        resendCountdown = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
+            resendRemainingSeconds--;
+            if (resendRemainingSeconds <= 0) {
+                stopResendCountdown();
+            } else {
+                targetButton.setText("Gửi lại (" + resendRemainingSeconds + "s)");
+            }
+        }));
+        resendCountdown.setCycleCount(seconds);
+        resendCountdown.play();
+    }
+
+    private void stopResendCountdown() {
+        if (resendCountdown != null) {
+            resendCountdown.stop();
+            resendCountdown = null;
+        }
+        if (activeResendButton != null) {
+            activeResendButton.setDisable(false);
+            activeResendButton.setText("Gửi lại mã OTP");
+            activeResendButton = null;
+        } else {
+            resendOtpButton.setDisable(false);
+            resendOtpButton.setText("Gửi lại mã OTP");
+            resendResetOtpButton.setDisable(false);
+            resendResetOtpButton.setText("Gửi lại mã OTP");
+        }
+    }
+
     private void setBusy(boolean busy) {
         formHost.setDisable(busy);
     }
@@ -274,9 +956,13 @@ public class AuthenticationController implements AutoCloseable {
         loginPasswordInput.conceal();
         registerPasswordInput.conceal();
         confirmationInput.conceal();
+        resetNewPasswordInput.conceal();
+        resetConfirmPasswordInput.conceal();
         loginPassword.clear();
         registerPassword.clear();
         confirmation.clear();
+        resetNewPassword.clear();
+        resetConfirmPassword.clear();
     }
 
     @Override
@@ -285,8 +971,13 @@ public class AuthenticationController implements AutoCloseable {
             return;
         }
         closed = true;
+        stopResendCountdown();
         skinShowcase.close();
         clearPasswords();
+        pendingEmail = null;
+        verifiedToken = null;
+        pendingResetEmail = null;
+        verifiedResetToken = null;
         if (pendingTask != null) {
             pendingTask.cancel(true);
         }
