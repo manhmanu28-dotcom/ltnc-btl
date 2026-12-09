@@ -520,6 +520,9 @@ public class ClientApplication extends Application {
     }
 
     public static void main(String[] args) {
+        // Dùng khử răng cưa grayscale thay cho LCD ClearType mặc định trên Windows
+        // để các font Google Fonts (Be Vietnam Pro, Space Grotesk, JetBrains Mono) mịn nét.
+        System.setProperty("prism.lcdtext", "false");
         launch(args);
     }
 }

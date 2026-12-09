@@ -76,6 +76,9 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>com.auction.client.ClientApplication</mainClass>
+                    <options>
+                        <option>-Dprism.lcdtext=false</option>
+                    </options>
                 </configuration>
             </plugin>
 

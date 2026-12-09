@@ -76,5 +76,5 @@ if ($Mode -eq 'Server') {
     Write-Host '[BIDION] Dang mo Client ket noi truc tiep den Server cong khai (auction-server.properties)...' -ForegroundColor Cyan
 }
 
-& $javaRuntime '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' '-Dsun.stdout.encoding=UTF-8' '-Dsun.stderr.encoding=UTF-8' --module-path $fxPath --add-modules javafx.controls,javafx.fxml -cp $classPath $mainClass @appArguments
+& $javaRuntime '-Dfile.encoding=UTF-8' '-Dstdout.encoding=UTF-8' '-Dstderr.encoding=UTF-8' '-Dsun.stdout.encoding=UTF-8' '-Dsun.stderr.encoding=UTF-8' '-Dprism.lcdtext=false' --module-path $fxPath --add-modules javafx.controls,javafx.fxml -cp $classPath $mainClass @appArguments
 exit $LASTEXITCODE
