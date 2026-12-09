@@ -19,16 +19,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
-/**
- * Auction: Lớp trung tâm quản lý phiên đấu giá và xử lý đồng thời (Yêu cầu 3.1.3, 3.1.4, 3.2.1, 3.2.2, 3.2.3).
- *
- * Đặc điểm kỹ thuật cốt lõi:
- * 1. Fine-Grained Concurrency Control: Mỗi đối tượng Auction sở hữu một ReentrantLock(true) (chế độ công bằng FIFO).
- * 2. Chống tuyệt đối: Lost update, Giá bị rollback, Hai người cùng thắng một mức giá.
- * 3. Tích hợp Anti-sniping: Tự động cộng thêm thời gian nếu có bid hợp lệ trong X giây cuối.
- * 4. Tích hợp Auto-Bidding: Sử dụng PriorityQueue<AutoBidConfig> tự động trả giá thay người dùng.
- * 5. Thread-safe Observer Notify: Phát sự kiện ra bên ngoài sau khi đã nhả khóa để tránh Deadlock.
- */
 public class Auction extends BaseEntity {
     public static final int DEFAULT_ANTI_SNIPING_TRIGGER_SECONDS = 30;
     public static final int DEFAULT_ANTI_SNIPING_EXTEND_SECONDS = 60;
@@ -54,7 +44,6 @@ public class Auction extends BaseEntity {
     private final PriorityQueue<AutoBidConfig> autoBidQueue;
     private final AtomicLong autoBidSequenceGenerator;
 
-    // Khóa đồng thời riêng biệt cho từng phiên với cơ chế Fair FIFO
     private final transient ReentrantLock lock;
     private final transient List<AuctionObserver> observers;
 
@@ -99,34 +88,18 @@ public class Auction extends BaseEntity {
         this.observers = new CopyOnWriteArrayList<>();
     }
 
-    // =========================================================================
-    // 1. QUẢN LÝ VÒNG ĐỜI PHIÊN (STATE MACHINE: OPEN -> RUNNING -> FINISHED -> PAID / CANCELED)
-    // =========================================================================
-
-    /**
-     * Kích hoạt phiên đấu giá từ OPEN sang RUNNING.
-     */
     public void startAuction() {
         transitionStatus(AuctionStatus.RUNNING);
     }
 
-    /**
-     * Kết thúc phiên đấu giá từ RUNNING sang FINISHED và chốt người chiến thắng.
-     */
     public void closeAuction() {
         transitionStatus(AuctionStatus.FINISHED);
     }
 
-    /**
-     * Xác nhận người thắng cuộc đã thanh toán (FINISHED -> PAID).
-     */
     public void markAsPaid() {
         transitionStatus(AuctionStatus.PAID);
     }
 
-    /**
-     * Hủy phiên đấu giá (chuyển sang CANCELED).
-     */
     public void cancelAuction() {
         transitionStatus(AuctionStatus.CANCELED);
     }
@@ -151,6 +124,12 @@ public class Auction extends BaseEntity {
             } else if (targetStatus == AuctionStatus.CANCELED) {
                 releaseCurrentWinnerHoldInternal();
                 this.autoBidQueue.clear();
+            } else if (targetStatus == AuctionStatus.FINISHED) {
+                LocalDateTime now = LocalDateTime.now();
+                if (now.isBefore(this.endTime)) {
+                    this.endTime = now;
+                }
+                this.autoBidQueue.clear();
             }
             oldStatus = this.status;
             this.status = targetStatus;
@@ -161,10 +140,6 @@ public class Auction extends BaseEntity {
         notifyStatusChanged(snapshot, oldStatus, targetStatus);
     }
 
-    /**
-     * Kiểm tra và tự động cập nhật trạng thái theo đồng hồ thời gian thực.
-     * Được gọi định kỳ bởi AuctionManager Scheduler hoặc trước khi xử lý thao tác.
-     */
     public void checkAndUpdateLifecycle(LocalDateTime now) {
         List<StatusTransitionRecord> transitions = new ArrayList<>(2);
 
@@ -190,29 +165,10 @@ public class Auction extends BaseEntity {
         }
     }
 
-    // =========================================================================
-    // 2. XỬ LÝ ĐẤU GIÁ ĐỒNG THỜI & ANTI-SNIPING (CONCURRENT BIDDING ENGINE)
-    // =========================================================================
-
-    /**
-     * Đặt giá tại thời điểm hiện tại.
-     */
     public BidTransaction placeBid(Bidder bidder, double amount) {
         return placeBid(bidder, amount, LocalDateTime.now());
     }
 
-    /**
-     * Đặt giá vào phiên đấu giá một cách an toàn đa luồng (Thread-safe).
-     * Ngăn chặn hoàn toàn:
-     * - Lost update (mọi luồng đều đi qua ReentrantLock tuần tự)
-     * - Giá bị rollback (giá mới bắt buộc >= currentHighestBid + minIncrement)
-     * - Hai người cùng thắng (mỗi mức giá hợp lệ chỉ được 1 luồng đầu tiên chiếm giữ)
-     *
-     * @param bidder  Người đặt giá
-     * @param amount  Số tiền đặt giá
-     * @param bidTime Thời điểm đặt giá
-     * @return Giao dịch đặt giá của người dùng vừa thực hiện
-     */
     public BidTransaction placeBid(Bidder bidder, double amount, LocalDateTime bidTime) {
         List<BidEventRecord> generatedEvents = new ArrayList<>();
         AntiSnipingContext antiSnipingContext = new AntiSnipingContext();
@@ -223,7 +179,6 @@ public class Auction extends BaseEntity {
         try {
             LocalDateTime effectiveTime = (bidTime != null) ? bidTime : LocalDateTime.now();
 
-            // 1. Kiểm tra trạng thái phiên và thời hạn phiên
             if (this.status == AuctionStatus.RUNNING && effectiveTime.isAfter(this.endTime)) {
                 this.status = AuctionStatus.FINISHED;
                 autoClosedSnapshot = createSnapshotInternal();
@@ -234,19 +189,16 @@ public class Auction extends BaseEntity {
                         getId(), this.status));
             }
 
-            // 2. Chặn giá trị không hữu hạn (NaN / Infinity) và kiểm tra quyền Bidder
             if (!Double.isFinite(amount) || amount <= 0) {
                 throw new InvalidBidException("Số tiền đặt giá phải là số hữu hạn lớn hơn 0!");
             }
             validateBidder(bidder, amount);
 
-            // 3. Kiểm tra người dẫn đầu tự đặt đè lên chính mình
             if (!this.allowSelfOutbid && bidder.getId().equals(this.currentWinnerId)) {
                 throw new InvalidBidException(
                         "Bạn đang là người dẫn đầu phiên đấu giá này!");
             }
 
-            // 4. Kiểm tra mức giá tối thiểu hợp lệ (chống Rollback & chống trùng giá)
             double minimumAllowedBid = getMinimumNextBidInternal();
             if (amount < minimumAllowedBid) {
                 throw new InvalidBidException(String.format(
@@ -254,18 +206,15 @@ public class Auction extends BaseEntity {
                         amount, minimumAllowedBid));
             }
 
-            // 5. Giữ tiền khả dụng + ghi nhận giao dịch nguyên tử & kiểm tra Anti-sniping
             manualTransaction = recordBidInternal(
                     bidder, amount, effectiveTime, false, generatedEvents, antiSnipingContext);
 
-            // 6. Kích hoạt hệ thống Auto-Bidding (nếu có đối thủ đã đăng ký Auto-Bid)
             resolveAutoBidsInternal(effectiveTime, generatedEvents, antiSnipingContext);
 
         } finally {
             lock.unlock();
         }
 
-        // Phát thông báo Observer bên ngoài vùng khóa để tránh Deadlock I/O
         if (autoClosedSnapshot != null) {
             notifyStatusChanged(autoClosedSnapshot, AuctionStatus.RUNNING, AuctionStatus.FINISHED);
         }
@@ -276,20 +225,10 @@ public class Auction extends BaseEntity {
         return manualTransaction;
     }
 
-    // =========================================================================
-    // 3. ĐẤU GIÁ TỰ ĐỘNG (AUTO-BIDDING ENGINE VỚI PRIORITY QUEUE - MỤC 3.2.1)
-    // =========================================================================
-
-    /**
-     * Đăng ký hoặc cập nhật cấu hình Auto-Bid cho người dùng.
-     */
     public AutoBidConfig registerAutoBid(Bidder bidder, double maxBid, double increment) {
         return registerAutoBid(bidder, maxBid, increment, LocalDateTime.now());
     }
 
-    /**
-     * Đăng ký Auto-Bid an toàn luồng và tự động so khớp ngay lập tức nếu người dùng chưa dẫn đầu.
-     */
     public AutoBidConfig registerAutoBid(Bidder bidder, double maxBid, double increment, LocalDateTime registeredAt) {
         List<BidEventRecord> generatedEvents = new ArrayList<>();
         AntiSnipingContext antiSnipingContext = new AntiSnipingContext();
@@ -331,7 +270,6 @@ public class Auction extends BaseEntity {
                         maxBid, minimumAllowedBid));
             }
 
-            // Xóa cấu hình cũ của cùng Bidder (nếu có) và thêm cấu hình mới vào PriorityQueue
             this.autoBidQueue.removeIf(existing -> existing.getBidderId().equals(bidder.getId()));
             config = new AutoBidConfig(
                     bidder,
@@ -342,7 +280,6 @@ public class Auction extends BaseEntity {
             );
             this.autoBidQueue.offer(config);
 
-            // Chạy bộ giải quyết tự động so khớp giữa các Auto-Bid và giá hiện tại
             resolveAutoBidsInternal(effectiveTime, generatedEvents, antiSnipingContext);
 
         } finally {
@@ -359,16 +296,9 @@ public class Auction extends BaseEntity {
         return config;
     }
 
-    /**
-     * Thuật toán giải quyết cạnh tranh giữa các Auto-Bid trong PriorityQueue:
-     * - So sánh nhiều Auto-Bid cùng lúc.
-     * - Không bao giờ vượt quá maxBid của từng người.
-     * - Ưu tiên người đăng ký Auto-Bid sớm hơn nếu hai người có cùng mức maxBid.
-     */
     private void resolveAutoBidsInternal(LocalDateTime eventTime, List<BidEventRecord> generatedEvents,
                                          AntiSnipingContext antiSnipingContext) {
         while (true) {
-            // Loại bỏ các Auto-Bid không còn đủ số dư khả dụng hoặc đã tụt lại phía sau giá hiện tại
             this.autoBidQueue.removeIf(cfg -> cfg.getMaxBid() < this.currentHighestBid
                     || effectiveAvailableBalanceInternal(cfg.getBidder()) < cfg.getMaxBid());
 
@@ -407,7 +337,6 @@ public class Auction extends BaseEntity {
                     recordBidInternal(leader.getBidder(), targetAmount, eventTime, true,
                             generatedEvents, antiSnipingContext);
                 } catch (InvalidBidException insufficientFunds) {
-                    // Bidder không còn đủ số dư khả dụng (do đã thắng ở phiên khác) -> loại và xét người tiếp theo
                     this.autoBidQueue.removeIf(cfg -> cfg.getBidderId().equals(leader.getBidderId()));
                     continue;
                 }
@@ -415,15 +344,10 @@ public class Auction extends BaseEntity {
             break;
         }
 
-        // Giữ cấu hình người đang dẫn đầu để họ có thể phản ứng với đối thủ mới.
         double nextMinAfterResolution = getMinimumNextBidInternal();
         this.autoBidQueue.removeIf(cfg -> !cfg.getBidderId().equals(this.currentWinnerId)
                 && cfg.getMaxBid() < nextMinAfterResolution);
     }
-
-    // =========================================================================
-    // 4. CÁC PHƯƠNG THỨC NỘI BỘ (INTERNAL HELPERS CHẠY TRONG VÙNG KHÓA)
-    // =========================================================================
 
     private void validateBidder(Bidder bidder, double requiredAmount) {
         if (bidder == null) {
@@ -497,15 +421,12 @@ public class Auction extends BaseEntity {
     private BidTransaction recordBidInternal(Bidder bidder, double amount, LocalDateTime bidTime,
                                              boolean isAutoBid, List<BidEventRecord> generatedEvents,
                                              AntiSnipingContext antiSnipingContext) {
-        // Giữ tiền khả dụng trước khi thay đổi trạng thái phiên để đảm bảo tính nguyên tử
         holdBidFundsInternal(bidder, amount);
 
         this.currentHighestBid = amount;
         this.currentWinnerId = bidder.getId();
         this.currentWinnerUsername = bidder.getUsername();
 
-        // Gia hạn tối đa một lần cho mỗi thao tác đặt giá. Một thao tác có thể
-        // sinh nhiều auto-bid cùng timestamp; không cộng Y giây lặp lại cho từng giao dịch.
         boolean timeExtended = false;
         if (!antiSnipingContext.extended
                 && this.antiSnipingTriggerSeconds > 0 && this.antiSnipingExtendSeconds > 0) {
@@ -571,14 +492,9 @@ public class Auction extends BaseEntity {
         }
     }
 
-    /** Theo dõi trạng thái gia hạn trong một thao tác bid và các auto-bid phát sinh từ nó. */
     private static final class AntiSnipingContext {
         private boolean extended;
     }
-
-    // =========================================================================
-    // 5. QUẢN LÝ OBSERVER & TRUY VẤN THREAD-SAFE (GETTERS / SETTERS)
-    // =========================================================================
 
     public void addObserver(AuctionObserver observer) {
         if (observer != null && !this.observers.contains(observer)) {
@@ -604,9 +520,6 @@ public class Auction extends BaseEntity {
         }
     }
 
-    /**
-     * Trả về bản chụp trạng thái nhất quán (Snapshot) dưới một lần khóa duy nhất.
-     */
     public AuctionSnapshot getSnapshot() {
         lock.lock();
         try {
@@ -686,9 +599,6 @@ public class Auction extends BaseEntity {
         }
     }
 
-    /**
-     * Trả về bản sao bất biến (Defensive Copy) của lịch sử đặt giá để tránh ConcurrentModificationException.
-     */
     public List<BidTransaction> getBidHistory() {
         lock.lock();
         try {
@@ -744,9 +654,6 @@ public class Auction extends BaseEntity {
         }
     }
 
-    /**
-     * Khôi phục trạng thái phiên và lịch sử đặt giá từ SQLite khi khởi động lại Server.
-     */
     public void restorePersistedState(AuctionStatus restoredStatus,
                                       double restoredHighestBid,
                                       String restoredWinnerId,

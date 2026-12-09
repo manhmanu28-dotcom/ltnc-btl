@@ -48,23 +48,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * ClientHandler: Luồng xử lý chuyên biệt cho từng kết nối Client trên Server Socket
- * (Yêu cầu 3.4 & Nhiệm vụ Thành viên 2).
- *
- * Chức năng chính:
- * 1. Đọc từng dòng bản tin JSON Request từ luồng Socket Input.
- * 2. Giải mã sang đối tượng SocketRequest và điều phối tới AuctionManager theo ActionType:
- *    - LOGIN, PING, LOGOUT
- *    - GET_AUCTIONS, GET_AUCTION_DETAIL
- *    - WATCH_AUCTION, UNWATCH_AUCTION (Đăng ký Observer nhận Realtime Push)
- *    - PLACE_BID (Đặt giá thủ công, tự động kiểm tra Anti-sniping)
- *    - AUTO_BID (Đăng ký đấu giá tự động với maxBid, increment vào PriorityQueue)
- * 3. Bắt và chuyển đổi toàn bộ ngoại lệ nghiệp vụ (InvalidBidException, AuctionClosedException...)
- *    thành bản tin JSON Response hợp lệ để Client hiển thị thông báo rõ ràng.
- * 4. Hỗ trợ gửi gói tin đồng bộ (synchronized writeLock) tránh xung đột dữ liệu trên đường truyền
- *    khi luồng phản hồi trực tiếp và luồng Broadcast Observer cùng ghi ra một Socket.
- */
 public class ClientHandler implements Runnable, Closeable {
 
     private final String clientId;
@@ -114,16 +97,11 @@ public class ClientHandler implements Runnable, Closeable {
                 }
             }
         } catch (IOException ignored) {
-            // Client ngắt kết nối đột ngột hoặc đóng cửa sổ ứng dụng
         } finally {
             close();
         }
     }
 
-    /**
-     * Xử lý một chuỗi bản tin JSON gửi lên từ Client và trả về đối tượng SocketResponse tương ứng.
-     * Phương thức được tách riêng để có thể kiểm thử trực tiếp bằng Unit Test mà không cần mở cổng mạng.
-     */
     public SocketResponse processJsonMessage(String rawJson) {
         SocketRequest request = null;
         try {
@@ -147,9 +125,6 @@ public class ClientHandler implements Runnable, Closeable {
         return response;
     }
 
-    /**
-     * Điều phối thực thi yêu cầu theo ActionType.
-     */
     public SocketResponse dispatchRequest(SocketRequest request) {
         if (request == null || request.getAction() == null) {
             throw new IllegalArgumentException("Yêu cầu không hợp lệ: Thiếu trường 'action'!");
@@ -244,6 +219,9 @@ public class ClientHandler implements Runnable, Closeable {
             case CREATE_AUCTION:
                 return handleCreateAuction(request);
 
+            case CLOSE_AUCTION:
+                return handleCloseAuction(request);
+
             case CANCEL_AUCTION:
                 return handleCancelAuction(request);
 
@@ -278,10 +256,6 @@ public class ClientHandler implements Runnable, Closeable {
                 return SocketResponse.error(request, "Chức năng chưa được hỗ trợ: " + action);
         }
     }
-
-    // =========================================================================
-    // CÁC PHƯƠNG THỨC XỬ LÝ NGHIỆP VỤ CHI TIẾT CHO TỪNG ACTION TYPE
-    // =========================================================================
 
     private SocketResponse handleRequestRegisterOtp(SocketRequest request) {
         String username = request.getPayloadString("username");
@@ -344,7 +318,6 @@ public class ClientHandler implements Runnable, Closeable {
         int replacedSessions;
         double balance;
         synchronized (broadcastManager.getSessionLock()) {
-            // Ép đăng xuất ngay lập tức tất cả các thiết bị cũ đang đăng nhập cùng tài khoản này
             replacedSessions = broadcastManager.replaceExistingUserSessions(user.getId(), this, kickReason);
             this.authenticatedUser = user;
             if (user instanceof Bidder bidder) {
@@ -395,10 +368,6 @@ public class ClientHandler implements Runnable, Closeable {
         this.authenticatedBidder = null;
         return SocketResponse.ok(request, "Đã đăng xuất khỏi phiên làm việc.");
     }
-
-    // =========================================================================
-    // HỒ SƠ CÁ NHÂN, CHUYỂN ĐỔI VAI TRÒ, THEO DÕI SELLER, THÔNG BÁO & VÍ TIỀN
-    // =========================================================================
 
     private SocketResponse handleGetProfile(SocketRequest request) {
         User user = requireAuthenticatedUser();
@@ -502,7 +471,6 @@ public class ClientHandler implements Runnable, Closeable {
         UserDAO userDAO = new UserDAO();
         DBConnection db = DBConnection.getInstance();
         synchronized (db) {
-            // Lưu số dư hiện hành xuống CSDL trước khi đổi vai trò để không bị mất tiền trong ví
             double latestBalance = currentUserBalance(user, userDAO);
             userDAO.updateBalance(user.getId(), latestBalance);
             userDAO.updateRole(user.getId(), normalizedRole);
@@ -809,7 +777,6 @@ public class ClientHandler implements Runnable, Closeable {
         }
         double amount = request.getRequiredPayloadDouble("amount");
 
-        // Tự động cho Client vào danh sách theo dõi phiên khi đặt giá
         broadcastManager.watchAuction(auctionId, this);
 
         BidTransaction transaction = auctionManager.placeBid(auctionId, bidder, amount);
@@ -886,7 +853,6 @@ public class ClientHandler implements Runnable, Closeable {
         }
         int durationMinutes = Math.max(1, request.getPayloadInt("durationMinutes", 60));
 
-        // Kiểm tra tạo Item hợp lệ ngay trước khi đưa vào hàng đợi duyệt
         ItemFactory.createItem(itemType, "CHK-" + UUID.randomUUID().toString().substring(0, 8),
                 title, description, startingPrice, request.getPayload());
 
@@ -902,7 +868,6 @@ public class ClientHandler implements Runnable, Closeable {
                 minIncrement,
                 durationMinutes);
 
-        // Đẩy thông báo Realtime tới Admin đang online biết có đơn chờ duyệt mới
         SocketResponse adminPush = SocketResponse.broadcast(
                         ActionType.NOTIFY_UPDATE,
                         pending.id(),
@@ -918,10 +883,6 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("pendingId", pending.id())
                 .putData("pendingAuction", toPendingAuctionDto(pending));
     }
-
-    // =========================================================================
-    // QUẢN TRỊ ADMIN: HÀNG ĐỢI DUYỆT SẢN PHẨM, CẢNH BÁO 7 NGÀY & XÓA TÀI KHOẢN
-    // =========================================================================
 
     private User requireAdminUser() {
         User user = requireAuthenticatedUser();
@@ -988,7 +949,6 @@ public class ClientHandler implements Runnable, Closeable {
         Map<String, Object> auctionDto = JsonProtocolUtil.toAuctionDto(auction, false);
         auctionDto.put("sellerUsername", sellerUsername);
 
-        // Phát cho toàn bộ sàn biết có phiên mới được duyệt mở bán
         SocketResponse notifyNewAuction = SocketResponse.broadcast(
                         ActionType.STATUS_UPDATE,
                         auction.getId(),
@@ -997,7 +957,6 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("auction", auctionDto);
         broadcastManager.broadcastToAll(notifyNewAuction.toJson());
 
-        // Thông báo cho chính Seller biết đơn đã được duyệt
         NotificationDAO notificationDAO = new NotificationDAO();
         NotificationDAO.NotificationRecord sellerNotif = notificationDAO.create(
                 pending.sellerId(),
@@ -1011,7 +970,6 @@ public class ClientHandler implements Runnable, Closeable {
                         .putData("unreadCount", notificationDAO.countUnread(pending.sellerId()))
                         .putData("notification", toNotificationDto(sellerNotif)));
 
-        // Gửi thông báo tức thời tới tất cả người theo dõi Seller này
         notifyFollowersOfNewListing(auction, sellerUsername);
 
         return SocketResponse.ok(request, "Đã phê duyệt và mở bán sản phẩm \"" + item.getTitle() + "\" lên sàn!")
@@ -1107,7 +1065,6 @@ public class ClientHandler implements Runnable, Closeable {
         List<WarningDAO.WarningRecord> activeWarnings = warningDAO.findActiveWarnings(target.getId(), now);
 
         if (!activeWarnings.isEmpty()) {
-            // Vi phạm lần thứ 2 trong thời hạn cảnh báo 1 tuần -> XÓA TÀI KHOẢN VĨNH VIỄN
             String deleteNotice = String.format(
                     "Tài khoản @%s của bạn đã bị XÓA VĨNH VIỄN do tái phạm lần thứ 2 trong thời hạn cảnh báo 1 tuần. Lý do vi phạm lần 2: %s.",
                     target.getUsername(), reason);
@@ -1130,7 +1087,6 @@ public class ClientHandler implements Runnable, Closeable {
                     .putData("username", target.getUsername());
         }
 
-        // Vi phạm lần 1 -> Lưu cảnh báo thời hạn 7 ngày & gửi thông báo ghi rõ quy định lần 2 xóa vĩnh viễn
         WarningDAO.WarningRecord warning = warningDAO.createWarning(target.getId(), admin.getId(), reason, now);
         String expiryFormatted = LocalDateTime.parse(warning.expiresAt())
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
@@ -1275,7 +1231,6 @@ public class ClientHandler implements Runnable, Closeable {
                 ? liveAuction.getItem().getTitle()
                 : targetId;
 
-        // Hủy cả phiên đã kết thúc nhưng chưa thanh toán để giải phóng tiền tạm giữ trước khi xóa.
         if (liveAuction != null && (liveAuction.getStatus() == AuctionStatus.OPEN
                 || liveAuction.getStatus() == AuctionStatus.RUNNING
                 || liveAuction.getStatus() == AuctionStatus.FINISHED)) {
@@ -1286,7 +1241,6 @@ public class ClientHandler implements Runnable, Closeable {
         }
         auctionManager.unregisterAuction(targetId);
 
-        // Phát thông báo Realtime xóa phiên cho mọi Client đang mở sàn
         SocketResponse deleteBroadcast = SocketResponse.broadcast(
                         ActionType.STATUS_UPDATE,
                         targetId,
@@ -1296,7 +1250,6 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("auctionId", targetId);
         broadcastManager.broadcastToAll(deleteBroadcast.toJson());
 
-        // Thông báo tới Seller chủ phiên
         if (adminDeletion && sellerId != null && !sellerId.isBlank() && new UserDAO().findById(sellerId).isPresent()) {
             NotificationDAO notificationDAO = new NotificationDAO();
             String msg = "Phiên đấu giá \"" + itemTitle + "\" (" + targetId
@@ -1365,6 +1318,32 @@ public class ClientHandler implements Runnable, Closeable {
         }
     }
 
+    private SocketResponse handleCloseAuction(SocketRequest request) {
+        User seller = requireAuthenticatedUser();
+        String auctionId = requireAuctionId(request);
+        Auction auction = auctionManager.getAuctionOrThrow(auctionId);
+
+        if (!seller.getId().equals(auction.getSellerId())) {
+            throw new IllegalArgumentException("Bạn chỉ có quyền dừng phiên đấu giá do chính mình tạo.");
+        }
+        if (auction.getStatus() != AuctionStatus.RUNNING) {
+            throw new IllegalArgumentException(
+                    "Chỉ có thể dừng phiên đấu giá đang diễn ra (RUNNING). Trạng thái hiện tại: " + auction.getStatus());
+        }
+
+        auction.closeAuction();
+        new AuctionDAO().updateEndTime(auction.getId(), auction.getEndTime().toString());
+
+        String winnerUsername = auction.getCurrentWinnerUsername();
+        String message = (winnerUsername != null && !winnerUsername.isBlank())
+                ? String.format("Đã dừng phiên đấu giá sớm! Người thắng cuộc là @%s với mức giá %,.0f VNĐ.",
+                        winnerUsername, auction.getCurrentHighestBid())
+                : "Đã dừng phiên đấu giá sớm (chưa có người tham gia trả giá).";
+
+        return SocketResponse.ok(request, message)
+                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
+    }
+
     private SocketResponse handleCancelAuction(SocketRequest request) {
         String auctionId = requireAuctionId(request);
         Auction auction = auctionManager.getAuctionOrThrow(auctionId);
@@ -1373,10 +1352,6 @@ public class ClientHandler implements Runnable, Closeable {
         return SocketResponse.ok(request, "Đã hủy phiên đấu giá [" + auctionId + "] thành công!")
                 .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
     }
-
-    // =========================================================================
-    // CÁC PHƯƠNG THỨC HỖ TRỢ NỘI BỘ & GỬI DỮ LIỆU ĐỒNG BỘ (THREAD-SAFE WRITE)
-    // =========================================================================
 
     private String requireAuctionId(SocketRequest request) {
         String auctionId = request.getAuctionId();
@@ -1405,9 +1380,6 @@ public class ClientHandler implements Runnable, Closeable {
         throw new IllegalArgumentException("Vui lòng đăng nhập tài khoản người đấu giá trước khi đặt giá.");
     }
 
-    /**
-     * Gửi một đối tượng SocketResponse dưới dạng 1 dòng JSON xuống Client một cách Thread-safe.
-     */
     public boolean sendResponse(SocketResponse response) {
         if (response == null) {
             return false;
@@ -1415,10 +1387,6 @@ public class ClientHandler implements Runnable, Closeable {
         return sendJsonLine(response.toJson());
     }
 
-    /**
-     * Gửi trực tiếp 1 dòng chuỗi JSON qua luồng Output của Socket.
-     * Đồng bộ hóa qua writeLock để đảm bảo các gói tin Broadcast và Response không bị trộn lẫn ký tự.
-     */
     public boolean sendJsonLine(String jsonLine) {
         if (!running.get() || jsonLine == null) {
             return false;
@@ -1456,7 +1424,6 @@ public class ClientHandler implements Runnable, Closeable {
 
     private List<Map<String, Object>> buildSellerListedAuctions(String sellerId) {
         Map<String, Map<String, Object>> byAuctionId = new LinkedHashMap<>();
-        // 1. Các phiên đang có trong bộ nhớ realtime
         for (Auction auction : auctionManager.getAllAuctions()) {
             if (sellerId.equals(auction.getSellerId())) {
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -1469,7 +1436,6 @@ public class ClientHandler implements Runnable, Closeable {
                 byAuctionId.put(auction.getId(), row);
             }
         }
-        // 2. Bổ sung các phiên lịch sử đã lưu trong CSDL (nếu chưa có trong bộ nhớ)
         try {
             AuctionDAO auctionDAO = new AuctionDAO();
             ItemDAO itemDAO = new ItemDAO();
@@ -1569,4 +1535,3 @@ public class ClientHandler implements Runnable, Closeable {
         }
     }
 }
-
