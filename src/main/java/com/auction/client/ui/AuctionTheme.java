@@ -15,18 +15,34 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import java.io.InputStream;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.prefs.Preferences;
 
 /** Các thành phần nhận diện và stylesheet dùng chung cho JavaFX client. */
 public final class AuctionTheme {
+    private static final String FONT_RESOURCE_DIR = "/com/auction/client/fonts/";
+    private static final List<String> BUNDLED_FONTS = List.of(
+            "BeVietnamPro-Regular.ttf",
+            "BeVietnamPro-Bold.ttf",
+            "BeVietnamPro-Italic.ttf",
+            "BeVietnamPro-BoldItalic.ttf",
+            "SpaceGrotesk-Regular.ttf",
+            "SpaceGrotesk-Bold.ttf",
+            "JetBrainsMono-Regular.ttf",
+            "JetBrainsMono-Bold.ttf"
+    );
     private static final Set<Parent> ROOTS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Preferences SETTINGS = preferences();
     private static final BooleanProperty DARK = new SimpleBooleanProperty(readDark());
+    private static volatile boolean fontsLoaded;
 
     static {
+        loadBundledFonts();
         DARK.addListener((observable, before, dark) -> {
             ROOTS.forEach(AuctionTheme::updateTheme);
             if (SETTINGS != null) {
@@ -34,6 +50,26 @@ public final class AuctionTheme {
                 catch (SecurityException ignored) { /* Theme still works for this session. */ }
             }
         });
+    }
+
+    /** Nạp các font tĩnh đi kèm ứng dụng (Be Vietnam Pro, Space Grotesk, JetBrains Mono). */
+    public static synchronized void loadBundledFonts() {
+        if (fontsLoaded) {
+            return;
+        }
+        boolean anyLoaded = false;
+        for (String fileName : BUNDLED_FONTS) {
+            try (InputStream stream = AuctionTheme.class.getResourceAsStream(FONT_RESOURCE_DIR + fileName)) {
+                if (stream != null && Font.loadFont(stream, 13) != null) {
+                    anyLoaded = true;
+                }
+            } catch (Throwable ignored) {
+                // Giữ an toàn khi chạy trong môi trường test headless chưa có JavaFX toolkit.
+            }
+        }
+        if (anyLoaded) {
+            fontsLoaded = true;
+        }
     }
 
     private static Preferences preferences() {
@@ -88,6 +124,7 @@ public final class AuctionTheme {
     }
 
     public static void apply(Parent root) {
+        loadBundledFonts();
         var stylesheet = AuctionTheme.class.getResource("/com/auction/client/auction.css");
         if (stylesheet == null) {
             throw new IllegalStateException("Không tìm thấy auction.css. Hãy build lại tài nguyên client.");
