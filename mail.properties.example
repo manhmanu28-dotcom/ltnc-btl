@@ -1,16 +1,24 @@
 # ============================================================
-# BIDION - Cấu hình SMTP gửi mã OTP xác minh email khi đăng ký
+# BIDION - Cấu hình gửi mã OTP xác minh email (HTTPS 443 / SMTP)
 # ============================================================
-# 1. Sao chép file này thành `mail.properties` (cùng thư mục hoặc ~/.bidion/mail.properties).
-#    File `mail.properties` đã nằm trong .gitignore để bảo mật mật khẩu ứng dụng.
-# 2. Nếu dùng Gmail: bật Xác minh 2 bước -> tạo "Mật khẩu ứng dụng" (App Password 16 ký tự)
-#    tại https://myaccount.google.com/apppasswords rồi điền vào smtp.password.
-# 3. Khi triển khai trên Railway/Render, có thể đặt biến môi trường:
-#    AUCTION_SMTP_HOST, AUCTION_SMTP_PORT, AUCTION_SMTP_USER, AUCTION_SMTP_PASSWORD, AUCTION_SMTP_FROM
-
+# CÁCH 1 (KHUYẾN NGHỊ TRÊN RAILWAY FREE/TRIAL - KHÔNG BỊ CHẶN CỔNG SMTP):
+# Đặt biến môi trường trên Railway (tab Variables):
+#   - Google Apps Script Webhook (dùng thẳng Gmail miễn phí):
+#       AUCTION_MAIL_WEBHOOK_URL=https://script.google.com/macros/s/<ID>/exec
+#       AUCTION_MAIL_WEBHOOK_SECRET=<tuy-chon-chuoi-bi-mat>
+#   - Hoặc Brevo HTTP API (300 mail/ngày miễn phí):
+#       AUCTION_BREVO_API_KEY=<xkeysib-...>
+#       AUCTION_SMTP_FROM=your-email@gmail.com
+#   - Hoặc Resend HTTP API:
+#       AUCTION_RESEND_API_KEY=<re_...>
+#       AUCTION_SMTP_FROM=BIDION <onboarding@resend.dev>
+#
+# CÁCH 2 (SMTP trực tiếp khi chạy trên VPS / Pro plan / máy cá nhân):
+# Sao chép file này thành `mail.properties` (đã có trong .gitignore) và điền App Password Gmail 16 ký tự:
 smtp.host=smtp.gmail.com
 smtp.port=587
 smtp.user=your-email@gmail.com
 smtp.password=your-16-char-app-password
 smtp.from=your-email@gmail.com
 smtp.ssl=false
+
