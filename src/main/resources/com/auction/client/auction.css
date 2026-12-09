@@ -69,7 +69,7 @@
 .account-link { -fx-text-fill: -auction-accent; -fx-font-weight: bold; -fx-padding: 2 3; -fx-border-color: transparent; }
 .account-link:hover { -fx-text-fill: -auction-primary-pressed; -fx-underline: true; }
 .account-link:focused { -fx-border-color: -auction-accent; -fx-border-radius: 3; }
-.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
+.scroll-pane, .scroll-pane > .viewport, .scroll-pane > .corner { -fx-background-color: transparent; }
 /* Page roots must paint the palette background, including while reparented by
    ThemeTransition. Keep inner scroll panes transparent over their parent card. */
 .scroll-pane.auction-root,
