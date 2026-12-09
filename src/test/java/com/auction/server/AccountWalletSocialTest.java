@@ -103,9 +103,19 @@ class AccountWalletSocialTest {
         try (AuctionSocketClient client = new AuctionSocketClient("127.0.0.1", server.getLocalPort())) {
             client.connect();
 
-            // Bước 1: Chỉ nhập Email -> gửi OTP đến đúng email đó
+            // Bước 1: Kiểm tra chặn tên đăng nhập trùng hoặc tên Admin BIDION ngay trước khi gửi OTP
             String targetEmail = "khachhang.moi@example.com";
+            assertFalse(client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "minh_bidder")
+                    .putPayload("email", targetEmail)).isSuccess());
+            assertFalse(client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "BIDION")
+                    .putPayload("email", targetEmail)).isSuccess());
+            assertNull(capturedOtps.get(targetEmail));
+
+            // Bước 1: Nhập Tên đăng nhập hợp lệ + Email -> gửi OTP đến đúng email đó
             SocketResponse step1 = client.sendRequest(SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
+                    .putPayload("username", "khach_moi")
                     .putPayload("email", targetEmail));
             assertTrue(step1.isSuccess(), step1.getMessage());
 
@@ -834,6 +844,82 @@ class AccountWalletSocialTest {
             assertEquals("minh_bidder", accountDevice2.getProfile().username());
             var walletAfter = accountDevice2.deposit(1_000_000.0, "Nạp trên thiết bị mới");
             assertEquals(11_000_000.0, walletAfter.balance(), 0.01);
+        }
+    }
+
+    @Test
+    @DisplayName("14. Gửi OTP qua HTTPS cổng 443 (Google Apps Script 302 redirect & Brevo HTTP API) xuyên tường lửa Railway")
+    void httpsMailRelaySupportsAppsScriptRedirectAndBrevoApi() throws Exception {
+        AtomicReference<String> receivedWebhookBody = new AtomicReference<>();
+        AtomicReference<String> receivedBrevoKey = new AtomicReference<>();
+        AtomicReference<String> receivedBrevoBody = new AtomicReference<>();
+
+        var httpServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        int port = httpServer.getAddress().getPort();
+        // Mô phỏng Google Apps Script Web App: POST /exec -> 302 redirect sang GET /echo -> 200 {"ok":true}
+        httpServer.createContext("/exec", ex -> {
+            receivedWebhookBody.set(new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            ex.getResponseHeaders().add("Location", "http://127.0.0.1:" + port + "/echo");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+        });
+        httpServer.createContext("/echo", ex -> {
+            byte[] ok = "{\"ok\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
+        httpServer.createContext("/exec-fail", ex -> {
+            byte[] fail = "{\"ok\":false,\"error\":\"Invalid secret\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, fail.length);
+            ex.getResponseBody().write(fail);
+            ex.close();
+        });
+        httpServer.createContext("/brevo", ex -> {
+            receivedBrevoKey.set(ex.getRequestHeaders().getFirst("api-key"));
+            receivedBrevoBody.set(new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            byte[] ok = "{\"messageId\":\"<test-123>\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(201, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
+        httpServer.start();
+
+        var sender = new com.auction.server.service.SmtpEmailSender();
+        try {
+            // 1. Test Google Apps Script Webhook kèm 302 redirect + secret
+            System.setProperty("auction.mail.webhook.url", "http://127.0.0.1:" + port + "/exec");
+            System.setProperty("auction.mail.webhook.secret", "bidion-secret-2026");
+            sender.sendOtpEmail("nguoidung@gmail.com", "minh_test", "482913");
+            assertNotNull(receivedWebhookBody.get());
+            assertTrue(receivedWebhookBody.get().contains("\"to\":\"nguoidung@gmail.com\""));
+            assertTrue(receivedWebhookBody.get().contains("482913"));
+            assertTrue(receivedWebhookBody.get().contains("\"secret\":\"bidion-secret-2026\""));
+
+            // 2. Test Webhook trả về {"ok":false} -> báo lỗi IOException rõ ràng
+            System.setProperty("auction.mail.webhook.url", "http://127.0.0.1:" + port + "/exec-fail");
+            assertThrows(IOException.class, () -> sender.sendOtpEmail("nguoidung@gmail.com", "minh_test", "482913"));
+
+            // 3. Test Brevo HTTP API
+            System.clearProperty("auction.mail.webhook.url");
+            System.clearProperty("auction.mail.webhook.secret");
+            System.setProperty("auction.brevo.api.url", "http://127.0.0.1:" + port + "/brevo");
+            System.setProperty("auction.brevo.api.key", "xkeysib-test-token");
+            System.setProperty("auction.smtp.from", "sender@example.com");
+            sender.sendOtpEmail("khach@gmail.com", "khach_moi", "771234");
+            assertEquals("xkeysib-test-token", receivedBrevoKey.get());
+            assertTrue(receivedBrevoBody.get().contains("khach@gmail.com"));
+            assertTrue(receivedBrevoBody.get().contains("771234"));
+        } finally {
+            System.clearProperty("auction.mail.webhook.url");
+            System.clearProperty("auction.mail.webhook.secret");
+            System.clearProperty("auction.brevo.api.url");
+            System.clearProperty("auction.brevo.api.key");
+            System.clearProperty("auction.smtp.from");
+            httpServer.stop(0);
         }
     }
 }

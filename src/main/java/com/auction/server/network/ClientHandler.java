@@ -273,7 +273,7 @@ public class ClientHandler implements Runnable, Closeable {
         String otpCode = request.getPayloadString("otpCode");
         String verificationToken = new AuthenticationService().verifyRegistrationOtp(email, otpCode);
         return SocketResponse.ok(request,
-                        "Xác minh mã OTP thành công! Mời bạn thiết lập tên đăng nhập và mật khẩu.")
+                        "Xác minh mã OTP thành công! Mời bạn tạo mật khẩu để hoàn tất đăng ký.")
                 .putData("email", email.trim())
                 .putData("verificationToken", verificationToken);
     }

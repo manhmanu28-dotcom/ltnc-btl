@@ -53,10 +53,13 @@ public class AuthenticationService {
         String trimmedEmail = validateEmail(email);
         if (username != null && !username.isBlank()) {
             String validUser = validateUsername(username);
+            if (DEFAULT_ADMIN_USERNAME.equalsIgnoreCase(validUser)) {
+                throw new IllegalArgumentException("Tên đăng nhập này được dành riêng cho Quản trị viên.");
+            }
             DBConnection db = DBConnection.getInstance();
             synchronized (db) {
                 if (new UserDAO(db).findByUsername(validUser).isPresent()) {
-                    throw new IllegalArgumentException("Tên đăng nhập đã tồn tại.");
+                    throw new IllegalArgumentException("Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.");
                 }
             }
             if (password != null && !password.isEmpty()) {

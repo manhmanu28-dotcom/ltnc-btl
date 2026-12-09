@@ -9,7 +9,11 @@ import com.auction.client.ui.SkinShowcase;
 import com.auction.server.network.ServerEndpoint;
 import com.auction.server.network.protocol.SocketResponse;
 import javafx.animation.KeyFrame;
+import javafx.animation.FadeTransition;
+import javafx.animation.Interpolator;
+import javafx.animation.ParallelTransition;
 import javafx.animation.Timeline;
+import javafx.animation.TranslateTransition;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -35,10 +39,12 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Màn hình đăng nhập và đăng ký 3 bước qua Socket cho nhiều người dùng đồng thời:
- * Bước 1: Nhập Email -> Hệ thống gửi mã OTP 6 chữ số về đúng email đó
+ * Màn hình đăng nhập và đăng ký 3 bước qua Socket cho nhiều người dùng đồng
+ * thời:
+ * Bước 1: Nhập Tên đăng nhập & Email -> Hệ thống kiểm tra tên hợp lệ và gửi mã
+ * OTP 6 chữ số về đúng email đó
  * Bước 2: Nhập chính xác mã OTP để xác minh email
- * Bước 3: Thiết lập tên đăng nhập & mật khẩu để hoàn tất tạo tài khoản
+ * Bước 3: Tạo mật khẩu & xác nhận mật khẩu để hoàn tất tạo tài khoản
  */
 public class AuthenticationController implements AutoCloseable {
     private final VBox view = new VBox(16);
@@ -46,15 +52,15 @@ public class AuthenticationController implements AutoCloseable {
     private final TextField loginName = new TextField();
     private final PasswordField loginPassword = new PasswordField();
 
-    // Bước 1 đăng ký: Nhập email
+    // Bước 1 đăng ký: Nhập tên đăng nhập & email
+    private final TextField registerName = new TextField();
     private final TextField emailField = new TextField();
     // Bước 2 đăng ký: Nhập mã OTP
     private final TextField otpField = new TextField();
     private final Label otpTargetLabel = new Label();
     private final Button resendOtpButton = new Button("Gửi lại mã OTP");
-    // Bước 3 đăng ký: Thiết lập tên đăng nhập & mật khẩu sau khi OTP hợp lệ
+    // Bước 3 đăng ký: Tạo mật khẩu sau khi OTP hợp lệ
     private final Label verifiedEmailBadge = new Label();
-    private final TextField registerName = new TextField();
     private final PasswordField registerPassword = new PasswordField();
     private final PasswordField confirmation = new PasswordField();
 
@@ -92,8 +98,10 @@ public class AuthenticationController implements AutoCloseable {
     private final ServerEndpoint targetEndpoint;
     private Task<SocketResponse> pendingTask;
     private Timeline resendCountdown;
+    private ParallelTransition formTransition;
     private int resendRemainingSeconds;
     private Button activeResendButton;
+    private String pendingUsername;
     private String pendingEmail;
     private String verifiedToken;
     private String pendingResetEmail;
@@ -149,7 +157,11 @@ public class AuthenticationController implements AutoCloseable {
         VBox.setMargin(registrationPrompt, new Insets(8, 0, 0, 0));
         loginForm.getChildren().add(registrationPrompt);
 
-        // === BƯỚC 1/3 ĐĂNG KÝ: NHẬP EMAIL ===
+        // === BƯỚC 1/3 ĐĂNG KÝ: NHẬP TÊN ĐĂNG NHẬP & EMAIL ===
+        registerName.setId("auth-register-username-field");
+        registerName.setPromptText("Ví dụ: nguyen_an (3–32 ký tự không dấu)");
+        registerName.setOnAction(event -> emailField.requestFocus());
+
         emailField.setId("auth-email-field");
         emailField.setPromptText("nhap-email-cua-ban@gmail.com");
         emailField.setOnAction(event -> requestRegistrationOtp());
@@ -161,7 +173,7 @@ public class AuthenticationController implements AutoCloseable {
         sendOtpButton.setOnAction(event -> requestRegistrationOtp());
 
         Label step1Hint = label(
-                "Bước 1/3: Nhập địa chỉ email cá nhân của bạn. Hệ thống sẽ gửi mã OTP 6 chữ số đến đúng email này để xác minh trước khi đặt mật khẩu.",
+                "Bước 1/3: Nhập tên đăng nhập (3–32 chữ cái không dấu, số hoặc _) và email cá nhân. Hệ thống sẽ gửi mã OTP 6 chữ số tới email này trước khi bạn tạo mật khẩu.",
                 "form-hint");
         step1Hint.setWrapText(true);
 
@@ -173,7 +185,8 @@ public class AuthenticationController implements AutoCloseable {
         loginPrompt.setAlignment(Pos.CENTER);
 
         VBox step1EmailForm = new VBox(10,
-                label("BƯỚC 1/3 · NHẬP EMAIL", "eyebrow"),
+                label("BƯỚC 1/3 · TÊN ĐĂNG NHẬP & EMAIL", "eyebrow"),
+                label("Tên đăng nhập", "field-caption"), registerName,
                 label("Email đăng ký", "field-caption"), emailField,
                 step1Hint,
                 sendOtpButton,
@@ -197,7 +210,7 @@ public class AuthenticationController implements AutoCloseable {
         resendOtpButton.setMaxWidth(Double.MAX_VALUE);
         resendOtpButton.setOnAction(event -> resendRegistrationOtp());
 
-        Button backToEmailBtn = new Button("← Đổi email khác");
+        Button backToEmailBtn = new Button("← Sửa tên / email");
         backToEmailBtn.getStyleClass().add("ghost-button");
         backToEmailBtn.setMaxWidth(Double.MAX_VALUE);
         backToEmailBtn.setOnAction(event -> {
@@ -206,9 +219,9 @@ public class AuthenticationController implements AutoCloseable {
             verifiedToken = null;
             formHost.getChildren().setAll(step1EmailForm);
             title.setText("Tạo tài khoản mới");
-            introduction.setText("Bước 1/3: Nhập email của bạn để nhận mã OTP xác minh.");
+            introduction.setText("Bước 1/3: Nhập tên đăng nhập và email để nhận mã OTP xác minh.");
             message.setText("");
-            emailField.requestFocus();
+            registerName.requestFocus();
         });
 
         HBox otpActions = new HBox(8, backToEmailBtn, resendOtpButton);
@@ -223,15 +236,14 @@ public class AuthenticationController implements AutoCloseable {
                 otpActions);
         VBox.setMargin(verifyOtpButton, new Insets(6, 0, 0, 0));
 
-        // === BƯỚC 3/3 ĐĂNG KÝ: THIẾT LẬP TÊN ĐĂNG NHẬP & MẬT KHẨU ===
+        // === BƯỚC 3/3 ĐĂNG KÝ: TẠO MẬT KHẨU SAU KHI XÁC MINH OTP ===
         verifiedEmailBadge.getStyleClass().add("message-success");
         verifiedEmailBadge.setWrapText(true);
-        registerName.setPromptText("Ví dụ: nguyen_an (3–32 ký tự không dấu)");
         registerPassword.setPromptText("Ít nhất 8 ký tự");
         confirmation.setPromptText("Nhập lại mật khẩu");
         confirmation.setOnAction(event -> completeRegistrationStep());
 
-        Label step3Hint = label("Tên đăng nhập gồm 3–32 chữ cái không dấu, số hoặc dấu _. Mật khẩu dài 8–128 ký tự.", "form-hint");
+        Label step3Hint = label("Mật khẩu gồm 8–128 ký tự để bảo vệ tài khoản BIDION của bạn.", "form-hint");
         step3Hint.setWrapText(true);
 
         Button finishRegisterBtn = new Button("Hoàn tất tạo tài khoản");
@@ -245,10 +257,9 @@ public class AuthenticationController implements AutoCloseable {
         cancelRegBtn.setMaxWidth(Double.MAX_VALUE);
         cancelRegBtn.setOnAction(event -> showForm.accept(true));
 
-        VBox step3PasswordForm = new VBox(8,
-                label("BƯỚC 3/3 · THIẾT LẬP MẬT KHẨU", "eyebrow"),
+        VBox step3PasswordForm = new VBox(10,
+                label("BƯỚC 3/3 · TẠO MẬT KHẨU", "eyebrow"),
                 verifiedEmailBadge,
-                label("Tên đăng nhập", "field-caption"), registerName,
                 label("Mật khẩu mới", "field-caption"), registerPasswordInput,
                 label("Nhập lại mật khẩu", "field-caption"), confirmationInput,
                 step3Hint,
@@ -354,28 +365,37 @@ public class AuthenticationController implements AutoCloseable {
             otpField.clear();
             resetOtpField.clear();
             registerName.clear();
+            pendingUsername = null;
             pendingEmail = null;
             verifiedToken = null;
             pendingResetEmail = null;
             verifiedResetToken = null;
-            formHost.getChildren().setAll(registering ? step1EmailForm : loginForm);
+            Parent nextForm = registering ? step1EmailForm : loginForm;
+            boolean changed = !formHost.getChildren().contains(nextForm);
+            formHost.getChildren().setAll(nextForm);
             title.setText(registering ? "Tạo tài khoản mới" : "Chào mừng trở lại");
             introduction.setText(registering
-                    ? "Bước 1/3: Nhập email của bạn để nhận mã OTP xác minh."
+                    ? "Bước 1/3: Nhập tên đăng nhập và email của bạn để nhận mã OTP xác minh."
                     : "Đăng nhập để khám phá các phiên đấu giá.");
             message.setText("");
+            if (changed) {
+                animateFormChange(registering);
+            }
             if (registering) {
-                emailField.requestFocus();
+                registerName.requestFocus();
+            } else {
+                loginName.requestFocus();
             }
         };
 
         showOtpStep = () -> {
             otpField.clear();
             otpTargetLabel.setText("Mã OTP gồm 6 chữ số đã được gửi tới " + pendingEmail
-                    + ". Vui lòng mở hộp thư (kể cả mục Spam/Thư rác) và nhập chính xác mã để tiếp tục thiết lập mật khẩu.");
+                    + " cho tài khoản @" + pendingUsername
+                    + ". Vui lòng mở hộp thư (kể cả mục Spam/Thư rác) và nhập chính xác mã để tiếp tục tạo mật khẩu.");
             formHost.getChildren().setAll(step2OtpForm);
             title.setText("Nhập mã xác minh OTP");
-            introduction.setText("Bước 2/3: Xác minh chính xác mã OTP trước khi đặt mật khẩu.");
+            introduction.setText("Bước 2/3: Xác minh chính xác mã OTP trước khi tạo mật khẩu.");
             startResendCountdown(resendOtpButton, 30);
             otpField.requestFocus();
         };
@@ -383,11 +403,11 @@ public class AuthenticationController implements AutoCloseable {
         showPasswordSetupStep = () -> {
             stopResendCountdown();
             clearPasswords();
-            verifiedEmailBadge.setText("✓ Email đã xác minh thành công: " + pendingEmail);
+            verifiedEmailBadge.setText("✓ Đã xác minh: @" + pendingUsername + " · " + pendingEmail);
             formHost.getChildren().setAll(step3PasswordForm);
-            title.setText("Thiết lập tài khoản");
-            introduction.setText("Bước 3/3: Đặt tên đăng nhập và mật khẩu để hoàn tất đăng ký.");
-            registerName.requestFocus();
+            title.setText("Tạo mật khẩu");
+            introduction.setText("Bước 3/3: Đặt mật khẩu cho tài khoản @" + pendingUsername + " để hoàn tất đăng ký.");
+            registerPassword.requestFocus();
         };
 
         showForgotStep1 = () -> {
@@ -481,7 +501,7 @@ public class AuthenticationController implements AutoCloseable {
         signIn.setOnAction(event -> { showForm.accept(false); loginName.requestFocus(); });
         Button signUp = new Button("Tạo tài khoản  →");
         signUp.getStyleClass().add("primary-button");
-        signUp.setOnAction(event -> { showForm.accept(true); emailField.requestFocus(); });
+        signUp.setOnAction(event -> { showForm.accept(true); registerName.requestFocus(); });
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox navigation = new HBox(12, AuctionTheme.brand(), spacer, AuctionTheme.themeToggle(), signIn, signUp);
@@ -500,7 +520,37 @@ public class AuthenticationController implements AutoCloseable {
         return scrollPane;
     }
 
-    /** Hiển thị thông báo từ bên ngoài (ví dụ khi tài khoản bị Admin xóa vĩnh viễn và đăng xuất bắt buộc). */
+    private void animateFormChange(boolean registering) {
+        if (formTransition != null) {
+            formTransition.stop();
+            formTransition = null;
+        }
+        formHost.setOpacity(1);
+        formHost.setTranslateX(0);
+        // The initial form is displayed immediately before the view is attached.
+        if (formHost.getScene() == null) {
+            return;
+        }
+
+        formHost.setOpacity(0);
+        formHost.setTranslateX(registering ? 28 : -28);
+        FadeTransition fade = new FadeTransition(Duration.millis(280), formHost);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.setInterpolator(Interpolator.EASE_OUT);
+        TranslateTransition slide = new TranslateTransition(Duration.millis(320), formHost);
+        slide.setFromX(formHost.getTranslateX());
+        slide.setToX(0);
+        slide.setInterpolator(Interpolator.EASE_OUT);
+        formTransition = new ParallelTransition(fade, slide);
+        formTransition.setOnFinished(event -> formTransition = null);
+        formTransition.play();
+    }
+
+    /**
+     * Hiển thị thông báo từ bên ngoài (ví dụ khi tài khoản bị Admin xóa vĩnh viễn
+     * và đăng xuất bắt buộc).
+     */
     public void showExternalNotice(String text) {
         if (!closed && text != null && !text.isBlank()) {
             message.setText(text);
@@ -556,14 +606,29 @@ public class AuthenticationController implements AutoCloseable {
         executor.execute(task);
     }
 
-    /** Bước 1: Nhập Email -> gửi mã OTP 6 chữ số tới đúng email đó. */
+    /**
+     * Bước 1: Nhập Tên đăng nhập & Email -> kiểm tra hợp lệ và gửi mã OTP 6 chữ số
+     * tới đúng email đó.
+     */
     private void requestRegistrationOtp() {
         if (closed || (pendingTask != null && pendingTask.isRunning())) {
+            return;
+        }
+        String username = registerName.getText().trim();
+        if (!username.matches("[A-Za-z0-9_]{3,32}")) {
+            message.setText("Tên đăng nhập phải dài 3–32 ký tự (chỉ gồm chữ cái không dấu, số hoặc dấu _).");
+            registerName.requestFocus();
+            return;
+        }
+        if ("BIDION".equalsIgnoreCase(username)) {
+            message.setText("Tên đăng nhập này được dành riêng cho Quản trị viên.");
+            registerName.requestFocus();
             return;
         }
         String emailAddress = emailField.getText().trim();
         if (emailAddress.isEmpty() || !emailAddress.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
             message.setText("Vui lòng nhập địa chỉ email hợp lệ để nhận mã OTP.");
+            emailField.requestFocus();
             return;
         }
         String serverHost = targetEndpoint.host();
@@ -573,7 +638,7 @@ public class AuthenticationController implements AutoCloseable {
         Task<SocketResponse> task = new Task<>() {
             @Override
             protected SocketResponse call() throws Exception {
-                return service.requestRegisterOtp(serverHost, serverPort, emailAddress);
+                return service.requestRegisterOtp(serverHost, serverPort, username, emailAddress);
             }
         };
         pendingTask = task;
@@ -582,6 +647,7 @@ public class AuthenticationController implements AutoCloseable {
                 return;
             }
             setBusy(false);
+            pendingUsername = username;
             pendingEmail = emailAddress;
             verifiedToken = null;
             showOtpStep.run();
@@ -609,7 +675,7 @@ public class AuthenticationController implements AutoCloseable {
         Task<SocketResponse> task = new Task<>() {
             @Override
             protected SocketResponse call() throws Exception {
-                return service.requestRegisterOtp(serverHost, serverPort, pendingEmail);
+                return service.requestRegisterOtp(serverHost, serverPort, pendingUsername, pendingEmail);
             }
         };
         pendingTask = task;
@@ -681,17 +747,17 @@ public class AuthenticationController implements AutoCloseable {
         executor.execute(task);
     }
 
-    /** Bước 3: Thiết lập tên đăng nhập & mật khẩu để hoàn tất tạo tài khoản. */
+    /** Bước 3: Tạo mật khẩu sau khi đã xác minh OTP để hoàn tất tạo tài khoản. */
     private void completeRegistrationStep() {
         if (closed || (pendingTask != null && pendingTask.isRunning())
-                || pendingEmail == null || verifiedToken == null) {
+                || pendingUsername == null || pendingEmail == null || verifiedToken == null) {
             return;
         }
-        String username = registerName.getText().trim();
+        String username = pendingUsername;
         String password = registerPassword.getText();
         String confirm = confirmation.getText();
-        if (username.isEmpty() || password.isEmpty()) {
-            message.setText("Vui lòng nhập tên đăng nhập và mật khẩu.");
+        if (password.isEmpty()) {
+            message.setText("Vui lòng nhập mật khẩu mới.");
             return;
         }
         if (password.length() < 8 || password.length() > 128) {
@@ -971,6 +1037,10 @@ public class AuthenticationController implements AutoCloseable {
             return;
         }
         closed = true;
+        if (formTransition != null) {
+            formTransition.stop();
+            formTransition = null;
+        }
         stopResendCountdown();
         skinShowcase.close();
         clearPasswords();

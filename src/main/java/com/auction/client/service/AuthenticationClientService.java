@@ -35,16 +35,24 @@ public class AuthenticationClientService implements AutoCloseable {
         return response;
     }
 
-    /** Bước 1 đăng ký: chỉ cần nhập Email -> server gửi mã OTP 6 chữ số đến đúng email đó. */
-    public SocketResponse requestRegisterOtp(String host, int port, String email) throws IOException {
+    /** Bước 1 đăng ký: gửi Tên đăng nhập + Email -> server kiểm tra tên hợp lệ và gửi mã OTP 6 chữ số đến email đó. */
+    public SocketResponse requestRegisterOtp(String host, int port, String username, String email) throws IOException {
         ensureConnected(host, port);
         SocketRequest request = SocketRequest.of(ActionType.REQUEST_REGISTER_OTP)
                 .putPayload("email", email);
+        if (username != null && !username.isBlank()) {
+            request.putPayload("username", username.trim());
+        }
         SocketResponse response = client.sendRequest(request);
         if (!response.isSuccess()) {
             throw new IOException(response.getMessage());
         }
         return response;
+    }
+
+    /** Overload tương thích khi chỉ truyền email ở bước 1. */
+    public SocketResponse requestRegisterOtp(String host, int port, String email) throws IOException {
+        return requestRegisterOtp(host, port, null, email);
     }
 
     /** Bước 2 đăng ký: xác minh mã OTP 6 chữ số với server và nhận verificationToken để sang bước đặt mật khẩu. */
