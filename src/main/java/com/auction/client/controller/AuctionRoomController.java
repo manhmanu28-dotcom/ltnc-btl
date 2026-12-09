@@ -6,7 +6,6 @@ import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AuctionRoomService;
 import com.auction.client.service.SkinCatalog;
 import com.auction.client.ui.AuctionTheme;
-import com.auction.client.ui.PriceChartSupport;
 import com.auction.client.ui.SellerProfileDialog;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -26,9 +25,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
 import java.text.NumberFormat;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.Locale;
 
 import static com.auction.client.ui.AuctionTheme.label;
@@ -56,7 +53,7 @@ public final class AuctionRoomController implements AutoCloseable {
     private final VBox bidControls = new VBox(12);
     private final VBox history = new VBox(8);
     private final StackPane artwork = new StackPane();
-    private final PriceChartSupport.TimeAxis timeAxis = PriceChartSupport.createTimeAxis();
+    private final NumberAxis bidAxis = new NumberAxis(0, 5, 1);
     private final XYChart.Series<Number, Number> series = new XYChart.Series<>();
     private final Timeline timer;
     private ParallelTransition entrance;
@@ -160,16 +157,16 @@ public final class AuctionRoomController implements AutoCloseable {
     }
 
     private VBox buildChart() {
-        NumberAxis x = timeAxis.axis();
+        NumberAxis x = bidAxis;
+        x.setLabel("Lượt trả giá");
+        x.setTickUnit(1);
+        x.setMinorTickVisible(false);
         NumberAxis y = new NumberAxis();
         y.setLabel("Giá (triệu đồng)");
         y.setForceZeroInRange(false);
-        y.setMinorTickVisible(false);
         LineChart<Number, Number> chart = new LineChart<>(x, y);
         chart.setAnimated(false);
         chart.setLegendVisible(false);
-        chart.setHorizontalZeroLineVisible(false);
-        chart.setVerticalZeroLineVisible(false);
         chart.setMinWidth(0);
         chart.setMinHeight(220);
         chart.setPrefHeight(240);
@@ -278,34 +275,19 @@ public final class AuctionRoomController implements AutoCloseable {
     private void renderHistory(AuctionRoomSnapshot value) {
         history.getChildren().clear();
         series.getData().clear();
-
-        List<AuctionRoomSnapshot.Bid> bids = value.bids();
-        LocalDateTime baseTime = bids.isEmpty()
-                ? (value.serverTime() != null ? value.serverTime() : LocalDateTime.now())
-                : bids.get(0).time();
-        boolean multiDay = !bids.isEmpty()
-                && Math.abs(java.time.Duration.between(baseTime, bids.get(bids.size() - 1).time()).toHours()) >= 24;
-        timeAxis.reset(baseTime, multiDay);
-
-        series.getData().add(PriceChartSupport.createPoint(
-                0.0,
-                value.startingPrice(),
-                "Giá khởi điểm · " + money.format(value.startingPrice())
-                        + "\n" + baseTime.format(PriceChartSupport.TIME_FORMAT)));
-
-        for (var bid : bids) {
-            double offset = timeAxis.offsetSeconds(bid.time());
-            String tip = bid.bidder() + " · " + money.format(bid.amount())
-                    + "\n" + bid.time().format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss"));
-            series.getData().add(PriceChartSupport.createPoint(offset, bid.amount(), tip));
-
+        series.getData().add(new XYChart.Data<>(0, value.startingPrice() / 1_000_000));
+        int index = 0;
+        for (var bid : value.bids()) {
+            series.getData().add(new XYChart.Data<>(++index, bid.amount() / 1_000_000));
             Label row = label(bid.bidder() + " · " + money.format(bid.amount()) + "\n"
                     + bid.time().format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")), "demo-bid-row");
             row.setWrapText(true);
             history.getChildren().add(0, row);
         }
-        bidCount.setText(bids.size() + " lượt trả giá");
-        if (bids.isEmpty()) history.getChildren().add(label("Chưa có lượt trả giá.", "muted"));
+        bidCount.setText(value.bids().size() + " lượt trả giá");
+        bidAxis.setUpperBound(Math.max(5, value.bids().size()));
+        bidAxis.setTickUnit(Math.max(1, Math.ceil(value.bids().size() / 8.0)));
+        if (value.bids().isEmpty()) history.getChildren().add(label("Chưa có lượt trả giá.", "muted"));
     }
 
     private void placeBid() {

@@ -1,7 +1,6 @@
 package com.auction.client.controller;
 
 import com.auction.client.ui.AuctionTheme;
-import com.auction.client.ui.PriceChartSupport;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
@@ -19,7 +18,8 @@ import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
 import java.text.NumberFormat;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 import static com.auction.client.ui.AuctionTheme.label;
@@ -38,7 +38,7 @@ public final class AuctionDemoController implements AutoCloseable {
     private final TextField amount = new TextField();
     private final VBox history = new VBox(8);
     private final XYChart.Series<Number, Number> priceSeries = new XYChart.Series<>();
-    private final PriceChartSupport.TimeAxis timeAxis = PriceChartSupport.createTimeAxis();
+    private final NumberAxis bidAxis = new NumberAxis(0, 5, 1);
     private final Button submit = new Button("Đặt giá ngay");
     private final Button opponent = new Button("Mô phỏng người khác trả giá");
     private final Button lastSeconds = new Button("Thử 10 giây cuối");
@@ -146,12 +146,13 @@ public final class AuctionDemoController implements AutoCloseable {
     }
 
     private VBox buildPriceChart() {
-        NumberAxis xAxis = timeAxis.axis();
+        bidAxis.setLabel("Lượt trả giá (0 = giá khởi điểm)");
+        bidAxis.setMinorTickVisible(false);
         NumberAxis priceAxis = new NumberAxis();
         priceAxis.setLabel("Giá (triệu đồng)");
         priceAxis.setForceZeroInRange(false);
         priceAxis.setMinorTickVisible(false);
-        LineChart<Number, Number> chart = new LineChart<>(xAxis, priceAxis);
+        LineChart<Number, Number> chart = new LineChart<>(bidAxis, priceAxis);
         chart.setId("demo-price-chart");
         chart.setAnimated(false);
         chart.setLegendVisible(false);
@@ -171,12 +172,18 @@ public final class AuctionDemoController implements AutoCloseable {
         return card;
     }
 
-    private void addPricePoint(String bidder, LocalDateTime timestamp) {
+    private void addPricePoint(String bidder) {
+        XYChart.Data<Number, Number> point = new XYChart.Data<>(count, highest / 1_000_000.0);
         String detail = (count == 0 ? "Giá khởi điểm" : "Lượt " + count + " · " + bidder)
-                + "\n" + money.format(highest)
-                + "\n" + timestamp.format(PriceChartSupport.TIME_FORMAT);
-        priceSeries.getData().add(PriceChartSupport.createPoint(
-                timeAxis.offsetSeconds(timestamp), highest, detail));
+                + "\n" + money.format(highest);
+        point.nodeProperty().addListener((observable, before, node) -> {
+            if (node != null) {
+                Tooltip.install(node, new Tooltip(detail));
+            }
+        });
+        priceSeries.getData().add(point);
+        bidAxis.setUpperBound(Math.max(5, count));
+        bidAxis.setTickUnit(Math.max(1, Math.ceil(count / 8.0)));
     }
 
     private VBox buildBidding() {
@@ -228,9 +235,7 @@ public final class AuctionDemoController implements AutoCloseable {
         highest = 5_000_000;
         count = 0;
         priceSeries.getData().clear();
-        LocalDateTime start = LocalDateTime.now();
-        timeAxis.reset(start, false);
-        addPricePoint("Giá khởi điểm", start);
+        addPricePoint("Giá khởi điểm");
         winner = "Chưa có người trả giá";
         finished = false;
         status.setText("● ĐANG DIỄN RA");
@@ -266,10 +271,9 @@ public final class AuctionDemoController implements AutoCloseable {
         winner = bidder;
         if (count == 0) history.getChildren().clear();
         count++;
-        LocalDateTime bidTime = LocalDateTime.now();
-        addPricePoint(bidder, bidTime);
+        addPricePoint(bidder);
         Label entry = label(bidder + "  ·  " + money.format(value) + "  ·  "
-                + bidTime.format(PriceChartSupport.TIME_FORMAT), "demo-bid-row");
+                + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), "demo-bid-row");
         entry.setWrapText(true);
         history.getChildren().add(0, entry);
         feedback.setText((simulated ? "Người chơi mẫu vừa trả giá." : "Đặt giá thành công. Bạn đang dẫn đầu!")
