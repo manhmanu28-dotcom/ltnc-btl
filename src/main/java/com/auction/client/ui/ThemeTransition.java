@@ -77,6 +77,7 @@ final class ThemeTransition {
         ImageView oldPalette = createSnapshotView(width, height);
         changeTheme.run();
         changed = true;
+        scene.setFill(AuctionTheme.backgroundColor());
         content.applyCss();
         content.layout();
         ImageView newPalette = createSnapshotView(width, height);
@@ -96,6 +97,7 @@ final class ThemeTransition {
         overlay.setClip(new Rectangle(width, height));
 
         layer.setId("theme-transition-layer");
+        layer.setStyle(toDark ? "-fx-background-color: #10141D;" : "-fx-background-color: #F6F7FB;");
         layer.setMouseTransparent(false);
         scene.setRoot(layer);
         layer.getChildren().addAll(content, overlay);
@@ -153,6 +155,9 @@ final class ThemeTransition {
         layer.getChildren().clear();
         if (scene.getRoot() == layer) {
             scene.setRoot(content);
+            scene.setFill(AuctionTheme.backgroundColor());
+            content.applyCss();
+            content.layout();
             if (focus != null && focus.getScene() == scene) focus.requestFocus();
         }
         if (ACTIVE.get(scene) == this) ACTIVE.remove(scene);

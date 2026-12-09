@@ -6,6 +6,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.Button;
 import javafx.scene.control.Tooltip;
@@ -13,6 +14,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -44,9 +46,28 @@ public final class AuctionTheme {
         catch (SecurityException ignored) { return false; }
     }
 
+    private static final Object SCENE_SYNC_INSTALLED = new Object();
+    private static final Color LIGHT_BG = Color.web("#F6F7FB");
+    private static final Color DARK_BG = Color.web("#10141D");
+
+    public static boolean isDark() {
+        return DARK.get();
+    }
+
+    public static Color backgroundColor() {
+        return DARK.get() ? DARK_BG : LIGHT_BG;
+    }
+
     private static void updateTheme(Parent root) {
         root.getStyleClass().remove("dark");
         if (DARK.get()) root.getStyleClass().add("dark");
+        syncSceneFill(root.getScene());
+    }
+
+    private static void syncSceneFill(Scene scene) {
+        if (scene != null) {
+            scene.setFill(backgroundColor());
+        }
     }
 
     public static Button themeToggle() {
@@ -76,6 +97,9 @@ public final class AuctionTheme {
         }
         if (!root.getStyleClass().contains("auction-root")) root.getStyleClass().add("auction-root");
         ROOTS.add(root);
+        if (root.getProperties().putIfAbsent(SCENE_SYNC_INSTALLED, Boolean.TRUE) == null) {
+            root.sceneProperty().addListener((obs, oldScene, newScene) -> syncSceneFill(newScene));
+        }
         updateTheme(root);
         ButtonMotion.install(root);
     }
