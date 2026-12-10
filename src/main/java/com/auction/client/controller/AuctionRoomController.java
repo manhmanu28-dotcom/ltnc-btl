@@ -2,12 +2,10 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuthenticatedSession;
 import com.auction.client.model.AuctionRoomSnapshot;
-import com.auction.client.service.AccountClientService;
 import com.auction.client.service.AuctionRoomService;
 import com.auction.client.service.SkinCatalog;
 import com.auction.client.ui.AuctionTheme;
 import com.auction.client.ui.PriceChartSupport;
-import com.auction.client.ui.SellerProfileDialog;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.animation.FadeTransition;
@@ -33,7 +31,6 @@ import java.util.Locale;
 
 import static com.auction.client.ui.AuctionTheme.label;
 
-/** Live room: all prices, history and outcomes come from the authenticated server. */
 public final class AuctionRoomController implements AutoCloseable {
     private final BorderPane view = new BorderPane();
     private final AuthenticatedSession session;
@@ -51,6 +48,7 @@ public final class AuctionRoomController implements AutoCloseable {
     private final Label bidCount = label("0 lượt trả giá", "muted");
     private final TextField amount = new TextField();
     private final Button submit = new Button("Đặt giá ngay");
+    private final Button stopAuctionButton = new Button("Dừng phiên & Chốt giá ngay");
     private final Button sellerProfileButton = new Button("Xem trang người bán & Theo dõi →");
     private final HBox increments = new HBox(8);
     private final VBox bidControls = new VBox(12);
@@ -129,7 +127,6 @@ public final class AuctionRoomController implements AutoCloseable {
         columns.getColumnConstraints().addAll(main, side);
         columns.add(left, 0, 0);
         columns.add(right, 1, 0);
-        // Stack panels on compact windows so the input and chart remain usable.
         view.widthProperty().addListener((observable, before, width) -> {
             boolean compact = width.doubleValue() < 860;
             main.setPercentWidth(compact ? 100 : 58);
@@ -199,13 +196,21 @@ public final class AuctionRoomController implements AutoCloseable {
         submit.getStyleClass().add("primary-button");
         submit.setMaxWidth(Double.MAX_VALUE);
         submit.setOnAction(event -> placeBid());
+
+        stopAuctionButton.getStyleClass().add("primary-button");
+        stopAuctionButton.setStyle("-fx-background-color: #d97706; -fx-text-fill: white;");
+        stopAuctionButton.setMaxWidth(Double.MAX_VALUE);
+        stopAuctionButton.setVisible(false);
+        stopAuctionButton.setManaged(false);
+        stopAuctionButton.setOnAction(event -> stopAuctionEarly());
+
         rules.setWrapText(true);
         leader.setWrapText(true);
         feedback.setWrapText(true);
         bidControls.getChildren().setAll(amount, increments, submit);
         VBox bid = new VBox(12, label("THỜI GIAN CÒN LẠI", "eyebrow"), countdown,
                 new Separator(), label("GIÁ CAO NHẤT HIỆN TẠI", "eyebrow"), price,
-                leader, rules, bidControls, feedback);
+                leader, rules, bidControls, stopAuctionButton, feedback);
         bid.getStyleClass().add("demo-card");
         ScrollPane historyScroll = new ScrollPane(history);
         historyScroll.setFitToWidth(true);
@@ -338,6 +343,38 @@ public final class AuctionRoomController implements AutoCloseable {
         }));
     }
 
+    private void stopAuctionEarly() {
+        if (!isOwnAuction() || stopAuctionButton.isDisabled() || snapshot == null) return;
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Xác nhận dừng phiên đấu giá");
+        confirm.setHeaderText("Bạn chắc chắn muốn dừng phiên \"" + snapshot.title() + "\" ngay bây giờ?");
+        confirm.setContentText(snapshot.winner().isBlank()
+                ? "Phiên hiện chưa có người trả giá và sẽ kết thúc ngay lập tức mà không có người thắng."
+                : "Phiên sẽ kết thúc ngay lập tức và chốt người thắng cuộc là "
+                        + snapshot.winner() + " với mức giá " + money.format(snapshot.highest()) + ".");
+
+        if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+            return;
+        }
+
+        busy = true;
+        updateControls();
+        feedback.setText("Đang gửi yêu cầu dừng phiên tới server…");
+        service.closeAuction().whenComplete((message, error) -> Platform.runLater(() -> {
+            if (closed) return;
+            busy = false;
+            if (error != null) {
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                feedback.setText(cause.getMessage());
+                service.refresh();
+            } else {
+                feedback.setText(message);
+            }
+            updateControls();
+        }));
+    }
+
     private long remainingSeconds() {
         if (snapshot == null) return 0;
         return snapshot.remainingSeconds(System.nanoTime());
@@ -382,6 +419,15 @@ public final class AuctionRoomController implements AutoCloseable {
         boolean hideBidding = isSellerView();
         bidControls.setVisible(!hideBidding);
         bidControls.setManaged(!hideBidding);
+
+        boolean canStopOwnAuction = isOwnAuction()
+                && snapshot != null
+                && "RUNNING".equals(snapshot.status());
+        stopAuctionButton.setVisible(canStopOwnAuction);
+        stopAuctionButton.setManaged(canStopOwnAuction);
+        stopAuctionButton.setDisable(!canStopOwnAuction || !ready || busy || !session.client().isConnected());
+        stopAuctionButton.setText(busy ? "Đang dừng phiên…" : "Dừng phiên & Chốt giá ngay");
+
         if (hideBidding && (snapshot == null || "RUNNING".equals(snapshot.status()) || "OPEN".equals(snapshot.status()))) {
             feedback.setText(sellerNoticeText());
         }
@@ -396,7 +442,6 @@ public final class AuctionRoomController implements AutoCloseable {
     private String input(double value) { return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
     public Parent getView() { return view; }
 
-    /** Fade the header and gently lift the content after the room window opens. */
     public void playEntrance() {
         if (closed) return;
         if (entrance != null) entrance.stop();

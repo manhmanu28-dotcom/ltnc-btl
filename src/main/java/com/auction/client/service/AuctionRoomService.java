@@ -10,7 +10,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** Serializes room requests; refreshes complete history on server push, without polling. */
 public final class AuctionRoomService implements AutoCloseable {
     private final AuctionSocketClient client;
     private final String auctionId;
@@ -61,6 +60,16 @@ public final class AuctionRoomService implements AutoCloseable {
         }, worker);
     }
 
+    public synchronized CompletableFuture<String> closeAuction() {
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Phòng đã đóng."));
+        return CompletableFuture.supplyAsync(() -> {
+            SocketResponse response = checked(client.sendRequest(
+                    SocketRequest.of(ActionType.CLOSE_AUCTION, null, auctionId)));
+            publish(request(ActionType.GET_AUCTION_DETAIL));
+            return response.getMessage();
+        }, worker);
+    }
+
     private synchronized void execute(Runnable task) {
         if (closed) return;
         worker.execute(() -> {
@@ -88,13 +97,11 @@ public final class AuctionRoomService implements AutoCloseable {
         if (closed) return;
         closed = true;
         client.removeRealtimeListener(listener);
-        // Ordered after any in-flight WATCH; the login connection belongs to the application.
         worker.execute(() -> {
             try {
                 if (started && client.isConnected()) client.sendRequest(
                         SocketRequest.of(ActionType.UNWATCH_AUCTION, null, auctionId));
             } catch (IllegalStateException ignored) {
-                // The app may disconnect the shared client while the room is closing.
             }
         });
         worker.shutdown();
