@@ -2,6 +2,7 @@ package com.auction.server.network;
 
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.service.AuctionManager;
+import com.auction.server.service.AuctionPersistenceService;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -109,6 +110,7 @@ public class AuctionServer implements Closeable {
         this.running.set(true);
 
         // Đăng ký Observer để mọi sự kiện từ AuctionManager tự động Broadcast qua Socket
+        AuctionPersistenceService.getInstance().attachRuntimeContext(this.activeBidders, this.broadcastManager);
         this.auctionManager.addGlobalObserver(this.broadcastManager);
         this.auctionManager.startLifecycleMonitor(500L);
 

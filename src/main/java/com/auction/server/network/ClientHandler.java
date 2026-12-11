@@ -663,7 +663,9 @@ public class ClientHandler implements Runnable, Closeable {
                 heldBalance = 0.0;
             }
             userDAO.updateBalance(currentUser.getId(), newBalance);
-            recorded = walletDAO.recordTransaction(currentUser.getId(), "DEPOSIT", amount, newBalance);
+            String note = request.getPayloadString("note");
+            recorded = walletDAO.recordTransaction(currentUser.getId(), "DEPOSIT", amount, newBalance,
+                    (note != null && !note.isBlank()) ? note : "Nạp tiền vào ví");
             history = walletDAO.findByUserId(currentUser.getId());
         }
 
@@ -704,7 +706,9 @@ public class ClientHandler implements Runnable, Closeable {
                 this.authenticatedBidder.setBalance(newBalance);
             }
             userDAO.updateBalance(currentUser.getId(), newBalance);
-            recorded = walletDAO.recordTransaction(currentUser.getId(), "WITHDRAW", amount, newBalance);
+            String note = request.getPayloadString("note");
+            recorded = walletDAO.recordTransaction(currentUser.getId(), "WITHDRAW", amount, newBalance,
+                    (note != null && !note.isBlank()) ? note : "Rút tiền khỏi ví");
             history = walletDAO.findByUserId(currentUser.getId());
         }
 
@@ -1344,10 +1348,12 @@ public class ClientHandler implements Runnable, Closeable {
 
         auction.closeAuction();
         new AuctionDAO().updateEndTime(auction.getId(), auction.getEndTime().toString());
+        AuctionPersistenceService.getInstance()
+                .settleFinishedAuctionIfNeeded(auction, activeBidders, broadcastManager);
 
         String winnerUsername = auction.getCurrentWinnerUsername();
         String message = (winnerUsername != null && !winnerUsername.isBlank())
-                ? String.format("Đã dừng phiên đấu giá sớm! Người thắng cuộc là @%s với mức giá %,.0f VNĐ.",
+                ? String.format("Đã dừng phiên đấu giá sớm và thanh toán thành công! Người thắng là @%s với giá %,.0f VNĐ.",
                         winnerUsername, auction.getCurrentHighestBid())
                 : "Đã dừng phiên đấu giá sớm (chưa có người tham gia trả giá).";
 
@@ -1511,7 +1517,7 @@ public class ClientHandler implements Runnable, Closeable {
         m.put("type", tx.type());
         m.put("amount", tx.amount());
         m.put("balanceAfter", tx.balanceAfter());
-        m.put("note", "");
+        m.put("note", tx.note() != null ? tx.note() : "");
         m.put("createdAt", tx.createdAt());
         return m;
     }

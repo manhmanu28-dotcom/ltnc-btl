@@ -420,6 +420,8 @@ public class ClientApplication extends Application {
                         ? String.valueOf(response.getData().get("eventType")) : "";
                 Object unreadObj = response.getData().get("unreadCount");
                 int nextUnread = (unreadObj instanceof Number n) ? n.intValue() : unreadRef.incrementAndGet();
+                Object balanceObj = response.getData().get("balance");
+                Double updatedBalance = (balanceObj instanceof Number n) ? n.doubleValue() : null;
                 String msg = response.getMessage();
                 Platform.runLater(() -> {
                     if ("ACCOUNT_DELETED".equals(eventType) || "SESSION_REPLACED".equals(eventType)) {
@@ -428,6 +430,9 @@ public class ClientApplication extends Application {
                             authentication.showExternalNotice(msg);
                         }
                         return;
+                    }
+                    if (updatedBalance != null) {
+                        updateWalletLabel.accept(updatedBalance);
                     }
                     unreadRef.set(Math.max(0, nextUnread));
                     refreshNotifBadge.run();

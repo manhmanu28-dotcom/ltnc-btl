@@ -87,7 +87,10 @@ public final class HostedServerManager {
 
         AuctionServer server = new AuctionServer(AuctionServer.DEFAULT_BIND_ADDRESS, portToUse);
         AuctionPersistenceService.getInstance()
-                .initializeAndLoad(AuctionManager.getInstance(), server.getActiveBidders());
+                .initializeAndLoad(
+                        AuctionManager.getInstance(),
+                        server.getActiveBidders(),
+                        server.getBroadcastManager());
         server.start();
         int actualPort = server.getLocalPort();
 
