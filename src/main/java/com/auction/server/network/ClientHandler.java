@@ -1,6 +1,7 @@
 package com.auction.server.network;
 
 import com.auction.server.dao.AuctionDAO;
+import com.auction.server.dao.CollectionDAO;
 import com.auction.server.dao.FollowDAO;
 import com.auction.server.dao.ItemDAO;
 import com.auction.server.dao.NotificationDAO;
@@ -197,6 +198,9 @@ public class ClientHandler implements Runnable, Closeable {
 
             case WITHDRAW:
                 return handleWithdraw(request);
+
+            case GET_COLLECTION:
+                return handleGetCollection(request);
 
             case GET_AUCTIONS:
                 return handleGetAuctions(request);
@@ -719,6 +723,36 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("availableBalance", Math.max(0.0, newBalance - heldBalance))
                 .putData("heldBalance", heldBalance)
                 .putData("transactions", toWalletTxDtoList(history));
+    }
+
+    private SocketResponse handleGetCollection(SocketRequest request) {
+        User currentUser = requireAuthenticatedUser();
+        CollectionDAO collectionDAO = new CollectionDAO();
+        collectionDAO.backfillFromPaidAuctionsForOwner(currentUser.getId());
+        List<CollectionDAO.CollectionItemRecord> records = collectionDAO.findByOwnerId(currentUser.getId());
+
+        double totalValue = 0.0;
+        List<Map<String, Object>> dtoList = new ArrayList<>(records.size());
+        for (CollectionDAO.CollectionItemRecord rec : records) {
+            totalValue += rec.winningPrice();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", rec.id());
+            m.put("auctionId", rec.auctionId());
+            m.put("itemId", rec.itemId());
+            m.put("sellerId", rec.sellerId());
+            m.put("sellerUsername", rec.sellerUsername());
+            m.put("title", rec.title());
+            m.put("description", rec.description());
+            m.put("category", rec.category());
+            m.put("winningPrice", rec.winningPrice());
+            m.put("wonAt", rec.wonAt());
+            dtoList.add(m);
+        }
+
+        return SocketResponse.ok(request, "Tải bộ sưu tập vật phẩm thành công.")
+                .putData("total", dtoList.size())
+                .putData("totalValue", totalValue)
+                .putData("items", dtoList);
     }
 
     private SocketResponse handleGetAuctions(SocketRequest request) {

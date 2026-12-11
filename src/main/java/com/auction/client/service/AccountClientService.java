@@ -102,6 +102,27 @@ public class AccountClientService {
     ) {
     }
 
+    public record CollectionItem(
+            String id,
+            String auctionId,
+            String itemId,
+            String sellerId,
+            String sellerUsername,
+            String title,
+            String description,
+            String category,
+            double winningPrice,
+            String wonAt
+    ) {
+    }
+
+    public record CollectionSnapshot(
+            int total,
+            double totalValue,
+            List<CollectionItem> items
+    ) {
+    }
+
     public record RoleSwitchResult(
             String role,
             boolean canBid,
@@ -272,6 +293,53 @@ public class AccountClientService {
                 .putPayload("amount", amount)
                 .putPayload("note", note != null ? note : "");
         return toWalletSnapshot(sendAndRequireOk(req));
+    }
+
+    // === BỘ SƯU TẬP VẬT PHẨM ĐÃ THẮNG ===
+
+    @SuppressWarnings("unchecked")
+    public CollectionSnapshot getCollection() throws IOException {
+        SocketResponse resp;
+        try {
+            resp = sendAndRequireOk(
+                    SocketRequest.of(ActionType.GET_COLLECTION),
+                    AuctionSocketClient.EXTENDED_REQUEST_TIMEOUT_MS);
+        } catch (IOException error) {
+            String message = error.getMessage();
+            if (message != null && message.contains("GET_COLLECTION")
+                    && (message.contains("không được hỗ trợ") || message.contains("chưa được hỗ trợ"))) {
+                throw new IOException("Máy chủ đang chạy bản cũ chưa hỗ trợ tính năng Bộ sưu tập. "
+                        + "Hãy push code mới và Redeploy Server trên Railway để sử dụng tính năng này.", error);
+            }
+            throw error;
+        }
+        List<CollectionItem> list = new ArrayList<>();
+        Object raw = resp.getData().get("items");
+        if (raw instanceof List<?> items) {
+            for (Object entry : items) {
+                if (entry instanceof Map<?, ?> map) {
+                    Map<String, Object> m = (Map<String, Object>) map;
+                    list.add(new CollectionItem(
+                            str(m.get("id"), ""),
+                            str(m.get("auctionId"), ""),
+                            str(m.get("itemId"), ""),
+                            str(m.get("sellerId"), ""),
+                            str(m.get("sellerUsername"), ""),
+                            str(m.get("title"), ""),
+                            str(m.get("description"), ""),
+                            str(m.get("category"), "ELECTRONICS"),
+                            dbl(m.get("winningPrice")),
+                            str(m.get("wonAt"), "")
+                    ));
+                }
+            }
+        }
+        int total = integer(resp.getData().get("total"));
+        if (total <= 0) {
+            total = list.size();
+        }
+        double totalValue = dbl(resp.getData().get("totalValue"));
+        return new CollectionSnapshot(total, totalValue, list);
     }
 
     // === QUẢN TRỊ ADMIN ===

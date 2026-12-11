@@ -22,6 +22,7 @@ public enum ActionType {
     GET_WALLET,
     DEPOSIT,
     WITHDRAW,
+    GET_COLLECTION,
 
     GET_AUCTIONS,
     GET_AUCTION_DETAIL,

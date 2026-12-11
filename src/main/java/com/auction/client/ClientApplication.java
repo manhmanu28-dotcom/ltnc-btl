@@ -8,6 +8,7 @@ import com.auction.client.service.AccountClientService;
 import com.auction.client.service.ConnectionPreferences;
 import com.auction.client.ui.AdminDashboardDialog;
 import com.auction.client.ui.AuctionTheme;
+import com.auction.client.ui.CollectionDialog;
 import com.auction.client.ui.EmbeddedView;
 import com.auction.client.ui.NotificationDialog;
 import com.auction.client.ui.NotificationPopover;
@@ -379,6 +380,7 @@ public class ClientApplication extends Application {
 
         MenuItem profileMenuItem = new MenuItem("Hồ sơ cá nhân");
         MenuItem quickSwitchRoleItem = new MenuItem();
+        MenuItem collectionMenuItem = new MenuItem("Bộ sưu tập vật phẩm");
         MenuItem walletMenuItem = new MenuItem("Ví tiền (Nạp / Rút)");
         MenuItem adminMenuItem = new MenuItem("Bảng điều khiển Admin");
         MenuItem logoutMenuItem = new MenuItem("Đăng xuất");
@@ -443,6 +445,11 @@ public class ClientApplication extends Application {
             switchThread.start();
         });
 
+        Runnable openCollectionView = () -> showEmbeddedPage.accept(
+                "BIDION · Bộ sưu tập vật phẩm",
+                CollectionDialog.createEmbeddedView(accountService, openAuctionInPlace, showMarketplace));
+        collectionMenuItem.setOnAction(event -> openCollectionView.run());
+
         walletMenuItem.setOnAction(event -> openWalletView.run());
 
         Runnable performLogout = () -> {
@@ -462,7 +469,7 @@ public class ClientApplication extends Application {
 
         MenuButton accountMenu = initialAdmin
                 ? new MenuButton("", accountGraphic, adminMenuItem, profileMenuItem, new SeparatorMenuItem(), logoutMenuItem)
-                : new MenuButton("", accountGraphic, profileMenuItem, quickSwitchRoleItem, walletMenuItem, new SeparatorMenuItem(), logoutMenuItem);
+                : new MenuButton("", accountGraphic, profileMenuItem, quickSwitchRoleItem, collectionMenuItem, walletMenuItem, new SeparatorMenuItem(), logoutMenuItem);
         accountMenu.getStyleClass().add("account-menu-button");
 
         // Lắng nghe thông báo Realtime ngay trong cùng cửa sổ chính
@@ -522,13 +529,20 @@ public class ClientApplication extends Application {
         Button marketHomeBtn = new Button("Sàn đấu giá");
         marketHomeBtn.getStyleClass().add("ghost-button");
         marketHomeBtn.setOnAction(event -> showMarketplace.run());
+
+        Button collectionNavBtn = new Button("Bộ sưu tập");
+        collectionNavBtn.getStyleClass().add("ghost-button");
+        collectionNavBtn.setVisible(!initialAdmin);
+        collectionNavBtn.setManaged(!initialAdmin);
+        collectionNavBtn.setOnAction(event -> openCollectionView.run());
+
         HBox brandBox = AuctionTheme.brand();
         brandBox.setStyle("-fx-cursor: hand;");
         brandBox.setOnMouseClicked(event -> showMarketplace.run());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox navigation = new HBox(10, brandBox, marketHomeBtn, spacer,
+        HBox navigation = new HBox(10, brandBox, marketHomeBtn, collectionNavBtn, spacer,
                 AuctionTheme.themeToggle(), adminConsoleButton, notifButton, walletButton, accountMenu);
         navigation.setAlignment(Pos.CENTER_LEFT);
         navigation.getStyleClass().add("navbar");

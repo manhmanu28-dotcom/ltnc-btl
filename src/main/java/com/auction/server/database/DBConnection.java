@@ -541,17 +541,59 @@ public class DBConnection {
             case POSTGRESQL -> new String[] {
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(120)",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT ''",
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32) DEFAULT ''"
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32) DEFAULT ''",
+                    "CREATE TABLE IF NOT EXISTS user_collections ("
+                            + "id VARCHAR(64) PRIMARY KEY, "
+                            + "owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+                            + "auction_id VARCHAR(64) NOT NULL UNIQUE, "
+                            + "item_id VARCHAR(64) NOT NULL, "
+                            + "seller_id VARCHAR(64), "
+                            + "seller_username VARCHAR(100) DEFAULT '', "
+                            + "title VARCHAR(255) NOT NULL, "
+                            + "description TEXT DEFAULT '', "
+                            + "category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS', "
+                            + "winning_price DOUBLE PRECISION NOT NULL, "
+                            + "won_at VARCHAR(64) NOT NULL)",
+                    "CREATE INDEX IF NOT EXISTS idx_user_collections_owner ON user_collections(owner_id)"
             };
             case MYSQL -> new String[] {
                     "ALTER TABLE users ADD COLUMN display_name VARCHAR(120)",
                     "ALTER TABLE users ADD COLUMN bio TEXT",
-                    "ALTER TABLE users ADD COLUMN phone VARCHAR(32)"
+                    "ALTER TABLE users ADD COLUMN phone VARCHAR(32)",
+                    "CREATE TABLE IF NOT EXISTS user_collections ("
+                            + "id VARCHAR(64) PRIMARY KEY, "
+                            + "owner_id VARCHAR(64) NOT NULL, "
+                            + "auction_id VARCHAR(64) NOT NULL UNIQUE, "
+                            + "item_id VARCHAR(64) NOT NULL, "
+                            + "seller_id VARCHAR(64), "
+                            + "seller_username VARCHAR(100), "
+                            + "title VARCHAR(255) NOT NULL, "
+                            + "description TEXT, "
+                            + "category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS', "
+                            + "winning_price DOUBLE NOT NULL, "
+                            + "won_at VARCHAR(64) NOT NULL, "
+                            + "INDEX idx_user_collections_owner (owner_id), "
+                            + "CONSTRAINT fk_collections_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE"
+                            + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
             };
             case SQLITE -> new String[] {
                     "ALTER TABLE users ADD COLUMN display_name TEXT",
                     "ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''",
-                    "ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''"
+                    "ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''",
+                    "CREATE TABLE IF NOT EXISTS user_collections ("
+                            + "id TEXT PRIMARY KEY, "
+                            + "owner_id TEXT NOT NULL, "
+                            + "auction_id TEXT NOT NULL UNIQUE, "
+                            + "item_id TEXT NOT NULL, "
+                            + "seller_id TEXT, "
+                            + "seller_username TEXT DEFAULT '', "
+                            + "title TEXT NOT NULL, "
+                            + "description TEXT DEFAULT '', "
+                            + "category TEXT NOT NULL DEFAULT 'ELECTRONICS', "
+                            + "winning_price REAL NOT NULL, "
+                            + "won_at TEXT NOT NULL, "
+                            + "FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE)",
+                    "CREATE INDEX IF NOT EXISTS idx_user_collections_owner ON user_collections(owner_id)"
             };
         };
         try {
@@ -772,6 +814,20 @@ public class DBConnection {
                 + "    expires_at TEXT NOT NULL,\n"
                 + "    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS user_collections (\n"
+                + "    id TEXT PRIMARY KEY,\n"
+                + "    owner_id TEXT NOT NULL,\n"
+                + "    auction_id TEXT NOT NULL UNIQUE,\n"
+                + "    item_id TEXT NOT NULL,\n"
+                + "    seller_id TEXT,\n"
+                + "    seller_username TEXT DEFAULT '',\n"
+                + "    title TEXT NOT NULL,\n"
+                + "    description TEXT DEFAULT '',\n"
+                + "    category TEXT NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    winning_price REAL NOT NULL,\n"
+                + "    won_at TEXT NOT NULL,\n"
+                + "    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
@@ -781,7 +837,8 @@ public class DBConnection {
                 + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_user_collections_owner ON user_collections(owner_id);\n";
     }
 
     private static String postgresqlSchemaScript() {
@@ -880,6 +937,19 @@ public class DBConnection {
                 + "    created_at VARCHAR(64) NOT NULL,\n"
                 + "    expires_at VARCHAR(64) NOT NULL\n"
                 + ");\n"
+                + "CREATE TABLE IF NOT EXISTS user_collections (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+                + "    auction_id VARCHAR(64) NOT NULL UNIQUE,\n"
+                + "    item_id VARCHAR(64) NOT NULL,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    seller_username VARCHAR(100) DEFAULT '',\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    description TEXT DEFAULT '',\n"
+                + "    category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    winning_price DOUBLE PRECISION NOT NULL,\n"
+                + "    won_at VARCHAR(64) NOT NULL\n"
+                + ");\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_bids_auction ON bid_transactions(auction_id);\n"
@@ -889,7 +959,8 @@ public class DBConnection {
                 + "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id);\n"
                 + "CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);\n"
-                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n";
+                + "CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);\n"
+                + "CREATE INDEX IF NOT EXISTS idx_user_collections_owner ON user_collections(owner_id);\n";
     }
 
     private static String mysqlSchemaScript() {
@@ -1009,6 +1080,21 @@ public class DBConnection {
                 + "    expires_at VARCHAR(64) NOT NULL,\n"
                 + "    INDEX idx_user_warnings_user (user_id),\n"
                 + "    CONSTRAINT fk_warnings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE\n"
+                + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n"
+                + "CREATE TABLE IF NOT EXISTS user_collections (\n"
+                + "    id VARCHAR(64) PRIMARY KEY,\n"
+                + "    owner_id VARCHAR(64) NOT NULL,\n"
+                + "    auction_id VARCHAR(64) NOT NULL UNIQUE,\n"
+                + "    item_id VARCHAR(64) NOT NULL,\n"
+                + "    seller_id VARCHAR(64),\n"
+                + "    seller_username VARCHAR(100),\n"
+                + "    title VARCHAR(255) NOT NULL,\n"
+                + "    description TEXT,\n"
+                + "    category VARCHAR(32) NOT NULL DEFAULT 'ELECTRONICS',\n"
+                + "    winning_price DOUBLE NOT NULL,\n"
+                + "    won_at VARCHAR(64) NOT NULL,\n"
+                + "    INDEX idx_user_collections_owner (owner_id),\n"
+                + "    CONSTRAINT fk_collections_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE\n"
                 + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n";
     }
 
