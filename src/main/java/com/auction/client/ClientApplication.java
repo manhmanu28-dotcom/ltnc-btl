@@ -10,6 +10,7 @@ import com.auction.client.ui.AdminDashboardDialog;
 import com.auction.client.ui.AuctionTheme;
 import com.auction.client.ui.EmbeddedView;
 import com.auction.client.ui.NotificationDialog;
+import com.auction.client.ui.NotificationPopover;
 import com.auction.client.ui.ProfileDialog;
 import com.auction.client.ui.SellerProfileDialog;
 import com.auction.client.ui.StartupIntro;
@@ -261,26 +262,41 @@ public class ClientApplication extends Application {
                         showMarketplace));
         controller.setOnOpenSellerProfile(openSellerInPlace);
 
-        Button notifButton = new Button("Thông báo");
+        javafx.scene.shape.SVGPath bellIcon = new javafx.scene.shape.SVGPath();
+        bellIcon.setContent("M12 22c1.1 0 1.99-.9 1.99-2h-3.98c0 1.1.89 2 1.99 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1z");
+        bellIcon.getStyleClass().add("notif-icon");
+        Button notifButton = new Button();
+        notifButton.setGraphic(bellIcon);
+        notifButton.setAccessibleText("Thông báo");
+        var notifTooltip = new javafx.scene.control.Tooltip("Thông báo");
+        notifButton.setTooltip(notifTooltip);
         notifButton.getStyleClass().add("notif-button");
         Runnable refreshNotifBadge = () -> {
             int count = unreadRef.get();
-            notifButton.setText(count > 0 ? "Thông báo (" + count + ")" : "Thông báo");
+            notifTooltip.setText(count > 0 ? "Thông báo (" + count + " chưa đọc)" : "Thông báo");
             notifButton.getStyleClass().remove("notif-button-alert");
             if (count > 0) {
                 notifButton.getStyleClass().add("notif-button-alert");
             }
         };
-        notifButton.setOnAction(event -> showEmbeddedPage.accept(
-                "BIDION · Thông báo",
-                NotificationDialog.createEmbeddedView(
-                        accountService,
-                        count -> Platform.runLater(() -> {
-                            unreadRef.set(Math.max(0, count));
-                            refreshNotifBadge.run();
-                        }),
-                        openAuctionInPlace,
-                        showMarketplace)));
+        notifButton.setOnAction(event -> NotificationPopover.toggle(
+                notifButton,
+                accountService,
+                count -> Platform.runLater(() -> {
+                    unreadRef.set(Math.max(0, count));
+                    refreshNotifBadge.run();
+                }),
+                openAuctionInPlace,
+                () -> showEmbeddedPage.accept(
+                        "BIDION · Thông báo",
+                        NotificationDialog.createEmbeddedView(
+                                accountService,
+                                count -> Platform.runLater(() -> {
+                                    unreadRef.set(Math.max(0, count));
+                                    refreshNotifBadge.run();
+                                }),
+                                openAuctionInPlace,
+                                showMarketplace))));
 
         boolean initialAdmin = session.isAdminAccount();
 
@@ -301,12 +317,48 @@ public class ClientApplication extends Application {
         adminConsoleButton.setManaged(initialAdmin);
         adminConsoleButton.setOnAction(event -> openAdminConsole.run());
 
-        Button walletButton = new Button("Nạp / Rút tiền");
+        Label walletTitle = new Label("Ví");
+        walletTitle.getStyleClass().add("wallet-title");
+        Label walletDetails = new Label();
+        walletDetails.getStyleClass().add("wallet-detail-label");
+        walletDetails.setMinWidth(0);
+        walletDetails.setPrefWidth(0);
+        walletDetails.setMaxWidth(240);
+        javafx.scene.shape.Rectangle walletDetailsClip = new javafx.scene.shape.Rectangle();
+        walletDetailsClip.widthProperty().bind(walletDetails.widthProperty());
+        walletDetailsClip.heightProperty().bind(walletDetails.heightProperty());
+        walletDetails.setClip(walletDetailsClip);
+        HBox walletGraphic = new HBox(0, walletTitle, walletDetails);
+        walletGraphic.setAlignment(Pos.CENTER_LEFT);
+        Button walletButton = new Button();
+        walletButton.setGraphic(walletGraphic);
         walletButton.getStyleClass().add("wallet-chip");
         walletButton.setVisible(!initialAdmin);
         walletButton.setManaged(!initialAdmin);
-        Consumer<Double> updateWalletLabel = bal -> Platform.runLater(() ->
-                walletButton.setText("Ví: " + WalletDialog.formatVnd(bal) + " · Nạp/Rút"));
+        walletButton.setAccessibleText("Ví tiền. Di chuột để xem số dư và nạp hoặc rút tiền.");
+        var walletBalance = new AtomicReference<>(0.0);
+        Timeline walletExpandAnimation = new Timeline();
+        Runnable animateWalletDetails = () -> {
+            walletExpandAnimation.stop();
+            double width = 0;
+            double opacity = 0;
+            if (walletButton.isHover()) {
+                walletDetails.setText(" · " + WalletDialog.formatVnd(walletBalance.get()) + " · Nạp / Rút");
+                width = Math.min(240, Math.max(130, new javafx.scene.text.Text(walletDetails.getText())
+                        .getLayoutBounds().getWidth() + 8));
+                opacity = 1;
+            }
+            walletExpandAnimation.getKeyFrames().setAll(new KeyFrame(Duration.millis(240),
+                    new KeyValue(walletDetails.prefWidthProperty(), width, Interpolator.EASE_BOTH),
+                    new KeyValue(walletDetails.opacityProperty(), opacity, Interpolator.EASE_BOTH)));
+            walletExpandAnimation.play();
+        };
+        walletButton.setOnMouseEntered(event -> animateWalletDetails.run());
+        walletButton.setOnMouseExited(event -> animateWalletDetails.run());
+        Consumer<Double> updateWalletLabel = bal -> Platform.runLater(() -> {
+            walletBalance.set(bal);
+            if (walletButton.isHover()) animateWalletDetails.run();
+        });
         Runnable openWalletView = () -> showEmbeddedPage.accept(
                 "BIDION · Ví tiền (Nạp / Rút)",
                 WalletDialog.createEmbeddedView(accountService, updateWalletLabel, showMarketplace));

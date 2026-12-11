@@ -541,6 +541,7 @@ public class ClientHandler implements Runnable, Closeable {
                 .putData("username", username)
                 .putData("displayName", displayName)
                 .putData("bio", bio)
+                .putData("phone", sellerOpt.map(User::getPhone).orElse(""))
                 .putData("email", email)
                 .putData("role", role)
                 .putData("rating", rating)
