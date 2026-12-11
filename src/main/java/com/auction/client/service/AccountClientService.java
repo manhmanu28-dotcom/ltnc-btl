@@ -276,7 +276,9 @@ public class AccountClientService {
 
     @SuppressWarnings("unchecked")
     public List<PendingAuctionItem> getPendingAuctions() throws IOException {
-        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_GET_PENDING_AUCTIONS));
+        SocketResponse resp = sendAndRequireOk(
+                SocketRequest.of(ActionType.ADMIN_GET_PENDING_AUCTIONS),
+                AuctionSocketClient.EXTENDED_REQUEST_TIMEOUT_MS);
         List<PendingAuctionItem> list = new ArrayList<>();
         Object raw = resp.getData().get("pendingAuctions");
         if (raw instanceof List<?> items) {
@@ -317,7 +319,9 @@ public class AccountClientService {
 
     @SuppressWarnings("unchecked")
     public List<AdminUserItem> getAdminUsers() throws IOException {
-        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.ADMIN_GET_USERS));
+        SocketResponse resp = sendAndRequireOk(
+                SocketRequest.of(ActionType.ADMIN_GET_USERS),
+                AuctionSocketClient.EXTENDED_REQUEST_TIMEOUT_MS);
         List<AdminUserItem> list = new ArrayList<>();
         Object raw = resp.getData().get("users");
         if (raw instanceof List<?> items) {
@@ -368,7 +372,9 @@ public class AccountClientService {
 
     @SuppressWarnings("unchecked")
     public List<AdminAuctionItem> getAllAuctionsForAdmin() throws IOException {
-        SocketResponse resp = sendAndRequireOk(SocketRequest.of(ActionType.GET_AUCTIONS));
+        SocketResponse resp = sendAndRequireOk(
+                SocketRequest.of(ActionType.GET_AUCTIONS),
+                AuctionSocketClient.EXTENDED_REQUEST_TIMEOUT_MS);
         List<AdminAuctionItem> list = new ArrayList<>();
         Object raw = resp.getData().get("auctions");
         if (raw instanceof List<?> items) {
@@ -433,6 +439,17 @@ public class AccountClientService {
             throw new IOException("Kết nối máy chủ không khả dụng. Vui lòng đăng nhập lại.");
         }
         SocketResponse response = client.sendRequest(request);
+        if (!response.isSuccess()) {
+            throw new IOException(response.getMessage());
+        }
+        return response;
+    }
+
+    private SocketResponse sendAndRequireOk(SocketRequest request, long timeoutMillis) throws IOException {
+        if (client == null || !client.isConnected()) {
+            throw new IOException("Kết nối máy chủ không khả dụng. Vui lòng đăng nhập lại.");
+        }
+        SocketResponse response = client.sendRequest(request, timeoutMillis);
         if (!response.isSuccess()) {
             throw new IOException(response.getMessage());
         }

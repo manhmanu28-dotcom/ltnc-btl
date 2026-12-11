@@ -19,8 +19,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -83,10 +85,31 @@ public final class AdminDashboardDialog {
             Task<AdminPayload> task = new Task<>() {
                 @Override
                 protected AdminPayload call() throws Exception {
-                    return new AdminPayload(
-                            service.getPendingAuctions(),
-                            service.getAllAuctionsForAdmin(),
-                            service.getAdminUsers());
+                    List<PendingAuctionItem> pending = List.of();
+                    List<AdminAuctionItem> auctions = List.of();
+                    List<AdminUserItem> users = List.of();
+                    List<String> errors = new ArrayList<>();
+
+                    try {
+                        pending = service.getPendingAuctions();
+                    } catch (Exception ex) {
+                        errors.add("Hàng đợi duyệt (" + safeErr(ex) + ")");
+                    }
+                    try {
+                        auctions = service.getAllAuctionsForAdmin();
+                    } catch (Exception ex) {
+                        errors.add("Phiên đấu giá (" + safeErr(ex) + ")");
+                    }
+                    try {
+                        users = service.getAdminUsers();
+                    } catch (Exception ex) {
+                        errors.add("Người dùng (" + safeErr(ex) + ")");
+                    }
+
+                    if (errors.size() == 3) {
+                        throw new IOException(String.join("; ", errors));
+                    }
+                    return new AdminPayload(pending, auctions, users, errors);
                 }
             };
             task.setOnSucceeded(ev -> {
@@ -97,12 +120,18 @@ public final class AdminDashboardDialog {
                         statusLabel, reloadAll[0], onMarketplaceChanged);
                 renderUsers(usersListBox, usersTab, payload.users(), service, executor,
                         statusLabel, reloadAll[0]);
-                setStatus(statusLabel,
-                        "Đã cập nhật: " + payload.pending().size() + " đơn chờ duyệt · "
-                                + payload.auctions().size() + " phiên đấu giá · "
-                                + payload.users().stream().filter(u -> !"ADMIN".equalsIgnoreCase(u.role())).count()
-                                + " tài khoản người dùng.",
-                        true);
+                if (payload.sectionErrors().isEmpty()) {
+                    setStatus(statusLabel,
+                            "Đã cập nhật: " + payload.pending().size() + " đơn chờ duyệt · "
+                                    + payload.auctions().size() + " phiên đấu giá · "
+                                    + payload.users().stream().filter(u -> !"ADMIN".equalsIgnoreCase(u.role())).count()
+                                    + " tài khoản người dùng.",
+                            true);
+                } else {
+                    setStatus(statusLabel,
+                            "Đã tải một phần dữ liệu Admin. Mục gặp lỗi: " + String.join(" | ", payload.sectionErrors()),
+                            false);
+                }
             });
             task.setOnFailed(ev -> {
                 String rawMsg = task.getException() != null && task.getException().getMessage() != null
@@ -543,9 +572,16 @@ public final class AdminDashboardDialog {
         }
     }
 
+    private static String safeErr(Exception ex) {
+        return (ex != null && ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Lỗi kết nối máy chủ";
+    }
+
     private record AdminPayload(
             List<PendingAuctionItem> pending,
             List<AdminAuctionItem> auctions,
-            List<AdminUserItem> users) {
+            List<AdminUserItem> users,
+            List<String> sectionErrors) {
     }
 }

@@ -67,6 +67,7 @@ public class DBConnection {
     public static final String DB_FILE_NAME = "auction.db";
     public static final String DEFAULT_CONFIG_FILE = "db.properties";
     public static final String DEFAULT_DB_URL = buildDefaultJdbcUrl();
+    static final long CLOUD_VALIDATION_INTERVAL_MS = 30_000L;
 
     private static volatile DBConnection instance;
     private static final Object LOCK = new Object();
@@ -75,6 +76,7 @@ public class DBConnection {
     private final boolean defaultPersistentSqlite;
     private Connection rawConnection;
     private Connection sharedConnectionProxy;
+    private volatile long lastHealthyAtMillis;
 
     private DBConnection() {
         this(resolveDefaultConfig(), isUsingDefaultPersistentSqlite());
@@ -372,15 +374,24 @@ public class DBConnection {
 
     /**
      * Mở hoặc lấy kết nối hiện tại tới Database (bọc proxy chống đóng nhầm từ
-     * try-with-resources,
-     * đồng thời tự động reconnect nếu Cloud Database ngắt kết nối sau thời gian
-     * rảnh).
+     * try-with-resources, đồng thời tự động reconnect nếu Cloud Database ngắt
+     * kết nối sau thời gian rảnh).
+     *
+     * Tối ưu Cloud DB: chỉ gọi {@code isValid(3)} khi kết nối đã rảnh quá
+     * {@link #CLOUD_VALIDATION_INTERVAL_MS} (30 giây) hoặc sau khi gặp lỗi SQL,
+     * tránh gửi thêm 1 vòng mạng {@code SELECT 1} cho mỗi truy vấn DAO.
      */
     public synchronized Connection getConnection() throws SQLException {
         boolean needsReconnect = (rawConnection == null || rawConnection.isClosed());
-        if (!needsReconnect && config.dialect() != Dialect.SQLITE) {
+        long now = System.currentTimeMillis();
+        if (!needsReconnect && config.dialect() != Dialect.SQLITE
+                && (now - lastHealthyAtMillis) >= CLOUD_VALIDATION_INTERVAL_MS) {
             try {
-                needsReconnect = !rawConnection.isValid(3);
+                if (rawConnection.isValid(3)) {
+                    lastHealthyAtMillis = now;
+                } else {
+                    needsReconnect = true;
+                }
             } catch (SQLException ignored) {
                 needsReconnect = true;
             }
@@ -392,14 +403,19 @@ public class DBConnection {
         return sharedConnectionProxy;
     }
 
+    /**
+     * Đánh dấu kết nối hiện tại cần được kiểm tra lại sức khỏe ở lần gọi {@link #getConnection()} kế tiếp.
+     */
+    public void invalidateHealthCheck() {
+        this.lastHealthyAtMillis = 0L;
+    }
+
     private synchronized void initConnection() {
         try {
             loadDriver(config.dialect());
-            if (config.username() != null && !config.username().isEmpty()) {
-                this.rawConnection = DriverManager.getConnection(
-                        config.jdbcUrl(),
-                        config.username(),
-                        config.password() != null ? config.password() : "");
+            Properties jdbcProps = buildConnectionProperties(config);
+            if (!jdbcProps.isEmpty()) {
+                this.rawConnection = DriverManager.getConnection(config.jdbcUrl(), jdbcProps);
             } else {
                 this.rawConnection = DriverManager.getConnection(config.jdbcUrl());
             }
@@ -415,6 +431,7 @@ public class DBConnection {
                     }
                 }
             }
+            this.lastHealthyAtMillis = System.currentTimeMillis();
             this.sharedConnectionProxy = createNonClosingProxy(this.rawConnection);
         } catch (ClassNotFoundException e) {
             String driverHint = switch (config.dialect()) {
@@ -430,6 +447,40 @@ public class DBConnection {
         }
     }
 
+    static Properties buildConnectionProperties(DatabaseConfig cfg) {
+        Properties props = new Properties();
+        if (cfg == null) {
+            return props;
+        }
+        if (cfg.username() != null && !cfg.username().isEmpty()) {
+            props.setProperty("user", cfg.username());
+            props.setProperty("password", cfg.password() != null ? cfg.password() : "");
+        }
+        String urlLower = cfg.jdbcUrl() != null ? cfg.jdbcUrl().toLowerCase(Locale.ROOT) : "";
+        if (cfg.dialect() == Dialect.POSTGRESQL) {
+            if (!urlLower.contains("connecttimeout=")) {
+                props.setProperty("connectTimeout", "10");
+            }
+            if (!urlLower.contains("sockettimeout=")) {
+                props.setProperty("socketTimeout", "15");
+            }
+            if (!urlLower.contains("tcpkeepalive=")) {
+                props.setProperty("tcpKeepAlive", "true");
+            }
+        } else if (cfg.dialect() == Dialect.MYSQL) {
+            if (!urlLower.contains("connecttimeout=")) {
+                props.setProperty("connectTimeout", "10000");
+            }
+            if (!urlLower.contains("sockettimeout=")) {
+                props.setProperty("socketTimeout", "15000");
+            }
+            if (!urlLower.contains("tcpkeepalive=")) {
+                props.setProperty("tcpKeepAlive", "true");
+            }
+        }
+        return props;
+    }
+
     private static void loadDriver(Dialect dialect) throws ClassNotFoundException {
         switch (dialect) {
             case POSTGRESQL -> Class.forName("org.postgresql.Driver");
@@ -438,7 +489,7 @@ public class DBConnection {
         }
     }
 
-    private static Connection createNonClosingProxy(Connection delegate) {
+    private Connection createNonClosingProxy(Connection delegate) {
         InvocationHandler handler = (proxy, method, args) -> {
             String name = method.getName();
             if ("close".equals(name)) {
@@ -448,9 +499,17 @@ public class DBConnection {
                 return delegate.isClosed();
             }
             try {
-                return method.invoke(delegate, args);
+                Object result = method.invoke(delegate, args);
+                if (config.dialect() != Dialect.SQLITE) {
+                    this.lastHealthyAtMillis = System.currentTimeMillis();
+                }
+                return result;
             } catch (InvocationTargetException e) {
-                throw e.getTargetException();
+                Throwable target = e.getTargetException();
+                if (target instanceof SQLException) {
+                    this.lastHealthyAtMillis = 0L;
+                }
+                throw target;
             }
         };
         return (Connection) Proxy.newProxyInstance(

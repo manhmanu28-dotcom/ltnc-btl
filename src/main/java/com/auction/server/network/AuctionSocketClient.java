@@ -20,6 +20,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -37,6 +39,10 @@ import java.util.function.Consumer;
 public class AuctionSocketClient implements Closeable {
 
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 8000;
+    public static final long DEFAULT_REQUEST_TIMEOUT_MS = 15_000L;
+    public static final long EXTENDED_REQUEST_TIMEOUT_MS = 25_000L;
+    public static final long DEFAULT_HEARTBEAT_INTERVAL_MS = 25_000L;
+    public static final long DEFAULT_HEARTBEAT_TIMEOUT_MS = 5_000L;
 
     public record ServerProbeResult(
             ServerEndpoint endpoint,
@@ -59,6 +65,8 @@ public class AuctionSocketClient implements Closeable {
     private BufferedReader reader;
     private PrintWriter writer;
     private Thread listenerThread;
+    private ScheduledExecutorService heartbeatExecutor;
+    private volatile long lastActivityAtMillis;
 
     public AuctionSocketClient(String host, int port) {
         this(host, port, DEFAULT_CONNECT_TIMEOUT_MS);
@@ -147,11 +155,64 @@ public class AuctionSocketClient implements Closeable {
                 new InputStreamReader(this.socket.getInputStream(), StandardCharsets.UTF_8));
         this.writer = new PrintWriter(
                 new OutputStreamWriter(this.socket.getOutputStream(), StandardCharsets.UTF_8), true);
+        this.lastActivityAtMillis = System.currentTimeMillis();
         this.connected.set(true);
 
         this.listenerThread = new Thread(this::listenLoop, "Auction-Client-Listener");
         this.listenerThread.setDaemon(true);
         this.listenerThread.start();
+
+        startHeartbeat(DEFAULT_HEARTBEAT_INTERVAL_MS, DEFAULT_HEARTBEAT_TIMEOUT_MS);
+    }
+
+    /**
+     * Khởi chạy (hoặc cấu hình lại) luồng Heartbeat gửi {@code PING} định kỳ khi kết nối rảnh
+     * nhằm giữ kết nối TCP xuyên qua Railway Proxy/NAT và phát hiện sớm kết nối chết (half-open).
+     */
+    public synchronized void startHeartbeat(long intervalMillis, long pingTimeoutMillis) {
+        stopHeartbeat();
+        if (!this.connected.get() || intervalMillis <= 0L) {
+            return;
+        }
+        long safeInterval = Math.max(100L, intervalMillis);
+        long safeTimeout = Math.max(200L, pingTimeoutMillis);
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "Auction-Client-Heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler.scheduleAtFixedRate(() -> runHeartbeatTick(safeInterval, safeTimeout),
+                safeInterval, safeInterval, TimeUnit.MILLISECONDS);
+        this.heartbeatExecutor = scheduler;
+    }
+
+    private void runHeartbeatTick(long intervalMillis, long pingTimeoutMillis) {
+        if (!this.connected.get()) {
+            return;
+        }
+        if (!this.pendingRequests.isEmpty()) {
+            return;
+        }
+        long idleMillis = System.currentTimeMillis() - this.lastActivityAtMillis;
+        if (idleMillis < intervalMillis) {
+            return;
+        }
+        try {
+            SocketResponse pong = sendRequest(SocketRequest.of(ActionType.PING), pingTimeoutMillis);
+            if (!pong.isSuccess()) {
+                close();
+            }
+        } catch (RuntimeException ignored) {
+            close();
+        }
+    }
+
+    private void stopHeartbeat() {
+        ScheduledExecutorService scheduler = this.heartbeatExecutor;
+        this.heartbeatExecutor = null;
+        if (scheduler != null) {
+            scheduler.shutdownNow();
+        }
     }
 
     private void listenLoop() {
@@ -162,6 +223,7 @@ public class AuctionSocketClient implements Closeable {
                 if (trimmed.isEmpty()) {
                     continue;
                 }
+                this.lastActivityAtMillis = System.currentTimeMillis();
                 SocketResponse response = SocketResponse.fromJson(trimmed);
                 String reqId = response.getRequestId();
 
@@ -235,13 +297,26 @@ public class AuctionSocketClient implements Closeable {
         CompletableFuture<SocketResponse> future = new CompletableFuture<>();
         this.pendingRequests.put(request.getRequestId(), new PendingRequest(request.getAction(), future));
 
+        boolean writeFailed;
         synchronized (this) {
+            if (!this.connected.get() || this.writer == null) {
+                this.pendingRequests.remove(request.getRequestId());
+                return SocketResponse.error(request, "Kết nối tới Server đã bị ngắt. Vui lòng thử lại hoặc đăng nhập lại.");
+            }
             this.writer.println(request.toJson());
+            writeFailed = this.writer.checkError();
+        }
+        if (writeFailed) {
+            this.pendingRequests.remove(request.getRequestId());
+            close();
+            return SocketResponse.error(request, "Kết nối tới Server đã bị ngắt. Vui lòng thử lại hoặc đăng nhập lại.");
         }
 
         long effectiveTimeout = Math.max(500L, timeoutMillis);
         try {
-            return future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+            SocketResponse response = future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+            this.lastActivityAtMillis = System.currentTimeMillis();
+            return response;
         } catch (TimeoutException e) {
             this.pendingRequests.remove(request.getRequestId());
             long seconds = Math.max(1L, Math.round(effectiveTimeout / 1000.0));
@@ -265,7 +340,7 @@ public class AuctionSocketClient implements Closeable {
     }
 
     public SocketResponse sendRequest(SocketRequest request) {
-        return sendRequest(request, 10_000L);
+        return sendRequest(request, DEFAULT_REQUEST_TIMEOUT_MS);
     }
 
     /**
@@ -306,6 +381,7 @@ public class AuctionSocketClient implements Closeable {
 
     @Override
     public synchronized void close() {
+        stopHeartbeat();
         if (this.connected.compareAndSet(true, false)) {
             for (PendingRequest pending : this.pendingRequests.values()) {
                 pending.future().cancel(true);

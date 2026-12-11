@@ -13,7 +13,9 @@ import com.auction.server.network.protocol.SocketRequest;
 import com.auction.server.network.protocol.SocketResponse;
 import com.auction.server.service.AuctionManager;
 import com.auction.server.dao.UserDAO;
+import com.auction.server.dao.WarningDAO;
 import com.auction.server.database.DBConnection;
+import com.auction.server.model.entity.Admin;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.util.PasswordUtil;
 import java.nio.file.Files;
@@ -31,6 +33,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -325,6 +328,85 @@ class SocketNetworkAndAlgorithmTest {
         }
     }
 
+    @Test
+    @DisplayName("6. Kiểm tra truy vấn gom batch Admin (không N+1 query) trả đủ balance, locked và warnings")
+    void testBatchAdminQueriesAndAdminGetUsersResponse() {
+        UserDAO userDAO = new UserDAO();
+        WarningDAO warningDAO = new WarningDAO();
+
+        Admin admin = new Admin("ADM-BATCH-01", "admin_batch", PasswordUtil.hashPassword("admin123"), "admin@bidion.vn");
+        Bidder warnedBidder = new Bidder("BID-BATCH-01", "warned_user", PasswordUtil.hashPassword("pass123"), "w@bidion.vn", 7_500_000.0);
+        Seller seller = new Seller("SEL-BATCH-01", "seller_batch", PasswordUtil.hashPassword("pass123"), "s@bidion.vn");
+
+        userDAO.save(admin);
+        userDAO.save(warnedBidder);
+        userDAO.save(seller);
+        userDAO.setUserLocked(warnedBidder.getId(), true);
+        warningDAO.createWarning(warnedBidder.getId(), admin.getId(), "Spam giá đấu", LocalDateTime.now());
+
+        Map<String, String> names = userDAO.findUsernamesByIds(List.of(seller.getId(), warnedBidder.getId(), "MISSING"));
+        assertEquals("seller_batch", names.get(seller.getId()));
+        assertEquals("warned_user", names.get(warnedBidder.getId()));
+        assertFalse(names.containsKey("MISSING"));
+
+        ClientHandler handler = new ClientHandler(
+                null,
+                AuctionManager.getInstance(),
+                new SocketBroadcastManager(),
+                new ConcurrentHashMap<>());
+        SocketResponse loginResp = handler.processJsonMessage(SocketRequest.of(ActionType.LOGIN)
+                .putPayload("username", "admin_batch")
+                .putPayload("password", "admin123")
+                .toJson());
+        assertTrue(loginResp.isSuccess());
+
+        SocketResponse usersResp = handler.processJsonMessage(SocketRequest.of(ActionType.ADMIN_GET_USERS).toJson());
+        assertTrue(usersResp.isSuccess());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> users = (List<Map<String, Object>>) usersResp.getData().get("users");
+        assertNotNull(users);
+
+        Map<String, Object> target = users.stream()
+                .filter(u -> "BID-BATCH-01".equals(u.get("userId")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(7_500_000.0, ((Number) target.get("balance")).doubleValue());
+        assertEquals(Boolean.TRUE, target.get("locked"));
+        assertEquals(1, ((Number) target.get("activeWarnings")).intValue());
+        assertEquals("Spam giá đấu", target.get("latestWarningReason"));
+    }
+
+    @Test
+    @DisplayName("7. Kiểm tra Heartbeat PING tự động phát hiện và đóng kết nối half-open im lặng")
+    void testSocketClientHeartbeatDetectsSilentServerAndClosesSocket() throws Exception {
+        try (ServerSocket silentServer = new ServerSocket(0)) {
+            int port = silentServer.getLocalPort();
+            Thread acceptThread = new Thread(() -> {
+                try (Socket ignored = silentServer.accept()) {
+                    Thread.sleep(3000);
+                } catch (Exception ignored) {
+                }
+            });
+            acceptThread.setDaemon(true);
+            acceptThread.start();
+
+            try (AuctionSocketClient client = new AuctionSocketClient("127.0.0.1", port)) {
+                client.connect();
+                assertTrue(client.isConnected());
+
+                // Kích hoạt heartbeat chu kỳ ngắn để kiểm chứng phát hiện socket im lặng (half-open)
+                client.startHeartbeat(120L, 500L);
+
+                long deadline = System.currentTimeMillis() + 2500L;
+                while (client.isConnected() && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(40);
+                }
+                assertFalse(client.isConnected(),
+                        "Heartbeat phải tự đóng kết nối khi Server không phản hồi PING!");
+            }
+        }
+    }
+
     /**
      * Cho phép chạy trực tiếp bộ kiểm thử Hạ tầng mạng Socket & Giao thức JSON từ IDE/CLI.
      */
@@ -335,7 +417,9 @@ class SocketNetworkAndAlgorithmTest {
                 "2. testClientHandlerJsonDispatchAndErrorHandling",
                 "3. testEndToEndSocketServerAndRealtimeBroadcast",
                 "4. testUnknownActionPreservesRequestId",
-                "5. testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout"
+                "5. testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout",
+                "6. testBatchAdminQueriesAndAdminGetUsersResponse",
+                "7. testSocketClientHeartbeatDetectsSilentServerAndClosesSocket"
         };
         Runnable[] tests = {
                 suite::testJsonProtocolSerializationAndDeserialization,
@@ -351,6 +435,14 @@ class SocketNetworkAndAlgorithmTest {
                 () -> {
                     try {
                         suite.testSocketClientHandlesLegacyNullRequestIdErrorAndCleanTimeout();
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                },
+                suite::testBatchAdminQueriesAndAdminGetUsersResponse,
+                () -> {
+                    try {
+                        suite.testSocketClientHeartbeatDetectsSilentServerAndClosesSocket();
                     } catch (Exception e) {
                         throw new RuntimeException(e);
                     }

@@ -726,12 +726,22 @@ public class ClientHandler implements Runnable, Closeable {
             auctions = auctionManager.getAllAuctions();
         }
 
-        Map<String, String> sellerNameCache = new HashMap<>();
         UserDAO userDAO = new UserDAO();
+        List<String> sellerIds = new ArrayList<>(auctions.size());
+        for (Auction auction : auctions) {
+            if (auction.getSellerId() != null && !auction.getSellerId().isBlank()) {
+                sellerIds.add(auction.getSellerId());
+            }
+        }
+        Map<String, String> sellerNameCache = new HashMap<>(userDAO.findUsernamesByIds(sellerIds));
         List<Map<String, Object>> auctionList = new ArrayList<>(auctions.size());
         for (Auction auction : auctions) {
             Map<String, Object> dto = JsonProtocolUtil.toAuctionDto(auction, false);
-            dto.put("sellerUsername", resolveSellerUsername(auction.getSellerId(), userDAO, sellerNameCache));
+            String sellerId = auction.getSellerId();
+            String sellerUsername = (sellerId == null || sellerId.isBlank())
+                    ? "Người bán"
+                    : sellerNameCache.getOrDefault(sellerId, sellerId);
+            dto.put("sellerUsername", sellerUsername);
             auctionList.add(dto);
         }
 
@@ -1018,19 +1028,20 @@ public class ClientHandler implements Runnable, Closeable {
         UserDAO userDAO = new UserDAO();
         WarningDAO warningDAO = new WarningDAO();
         LocalDateTime now = LocalDateTime.now();
-        List<User> allUsers = userDAO.findAll();
+        List<UserDAO.AdminUserSummary> allUsers = userDAO.findAllAdminSummaries();
+        Map<String, List<WarningDAO.WarningRecord>> warningsByUser = warningDAO.findAllActiveWarningsGrouped(now);
 
-        List<Map<String, Object>> dtoList = new ArrayList<>();
-        for (User u : allUsers) {
-            List<WarningDAO.WarningRecord> activeWarnings = warningDAO.findActiveWarnings(u.getId(), now);
+        List<Map<String, Object>> dtoList = new ArrayList<>(allUsers.size());
+        for (UserDAO.AdminUserSummary u : allUsers) {
+            List<WarningDAO.WarningRecord> activeWarnings = warningsByUser.getOrDefault(u.userId(), List.of());
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("userId", u.getId());
-            m.put("username", u.getUsername());
-            m.put("displayName", u.getDisplayName());
-            m.put("email", u.getEmail());
-            m.put("role", u.getRoleName());
-            m.put("balance", userDAO.findBalance(u.getId()));
-            m.put("locked", userDAO.isUserLocked(u.getId()));
+            m.put("userId", u.userId());
+            m.put("username", u.username());
+            m.put("displayName", u.displayName());
+            m.put("email", u.email());
+            m.put("role", u.role());
+            m.put("balance", u.balance());
+            m.put("locked", u.locked());
             m.put("activeWarnings", activeWarnings.size());
             m.put("warningExpiresAt", activeWarnings.isEmpty() ? "" : activeWarnings.get(0).expiresAt());
             m.put("latestWarningReason", activeWarnings.isEmpty() ? "" : activeWarnings.get(0).reason());
