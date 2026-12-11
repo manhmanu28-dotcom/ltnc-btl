@@ -1036,4 +1036,68 @@ class AccountWalletSocialTest {
             assertEquals("PAID", new AuctionDAO().findById(auctionId).orElseThrow().status());
         }
     }
+
+    @Test
+    @DisplayName("17. Bộ sưu tập Bidder: tự động lưu vật phẩm khi thắng (hết giờ & đóng sớm), không trùng lặp & giữ bền vững")
+    void testBidderCollectionSavesWonItemsAndSurvivesAuctionDeletion() throws Exception {
+        com.auction.server.service.AuctionPersistenceService.getInstance()
+                .initializeAndLoad(
+                        AuctionManager.getInstance(),
+                        server.getActiveBidders(),
+                        server.getBroadcastManager());
+
+        try (var sellerClient = connectAndLogin("shop_seller", "Password123!");
+             var bidderClient = connectAndLogin("minh_bidder", "Password123!")) {
+            var sellerAccount = new AccountClientService(sellerClient);
+            var bidderAccount = new AccountClientService(bidderClient);
+
+            // Ban đầu bộ sưu tập trống
+            var initialCol = bidderAccount.getCollection();
+            assertEquals(0, initialCol.total());
+            assertEquals(0.0, initialCol.totalValue(), 0.01);
+            assertTrue(initialCol.items().isEmpty());
+
+            // Phiên 1: thắng bằng cách hết giờ tự động
+            String auction1Id = createApprovedAuction(sellerClient);
+            assertTrue(bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auction1Id)
+                    .putPayload("amount", 2_000_000.0)).isSuccess());
+            var auction1 = AuctionManager.getInstance().getAuctionOrThrow(auction1Id);
+            AuctionManager.getInstance().tickLifecycle(auction1.getEndTime().plusSeconds(2));
+
+            // Phiên 2: thắng bằng cách Seller đóng phiên sớm
+            String auction2Id = createApprovedAuction(sellerClient);
+            assertTrue(bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auction2Id)
+                    .putPayload("amount", 3_500_000.0)).isSuccess());
+            assertTrue(sellerClient.sendRequest(SocketRequest.of(ActionType.CLOSE_AUCTION, "SELLER-01", auction2Id))
+                    .isSuccess());
+
+            // Kiểm tra Bộ sưu tập của Bidder có đủ 2 vật phẩm và tổng giá trị 5,500,000 VNĐ
+            var col = bidderAccount.getCollection();
+            assertEquals(2, col.total());
+            assertEquals(5_500_000.0, col.totalValue(), 0.01);
+            assertTrue(col.items().stream().anyMatch(i ->
+                    auction1Id.equals(i.auctionId())
+                            && Math.abs(i.winningPrice() - 2_000_000.0) < 0.01
+                            && "shop_seller".equals(i.sellerUsername())));
+            assertTrue(col.items().stream().anyMatch(i ->
+                    auction2Id.equals(i.auctionId())
+                            && Math.abs(i.winningPrice() - 3_500_000.0) < 0.01
+                            && "shop_seller".equals(i.sellerUsername())));
+
+            // Seller không sở hữu vật phẩm đã bán trong bộ sưu tập của mình
+            assertEquals(0, sellerAccount.getCollection().total());
+
+            // Chống trùng lặp khi gọi lại addWonItem với cùng auctionId
+            new com.auction.server.dao.CollectionDAO().addWonItem(
+                    "BIDDER-01", auction1Id, "ITEM-DUP", "SELLER-01", "shop_seller",
+                    "Duplicate Title", "", "ART", 2_000_000.0, java.time.LocalDateTime.now());
+            assertEquals(2, bidderAccount.getCollection().total());
+
+            // Xóa phiên gốc khỏi sàn -> vật phẩm vẫn được giữ bền vững trong Bộ sưu tập của Bidder
+            assertTrue(sellerAccount.deleteOwnAuction(auction1Id).contains(auction1Id));
+            var afterDelete = bidderAccount.getCollection();
+            assertEquals(2, afterDelete.total());
+            assertTrue(afterDelete.items().stream().anyMatch(i -> auction1Id.equals(i.auctionId())));
+        }
+    }
 }

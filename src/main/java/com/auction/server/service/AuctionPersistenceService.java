@@ -2,6 +2,7 @@ package com.auction.server.service;
 
 import com.auction.server.dao.AuctionDAO;
 import com.auction.server.dao.BidDAO;
+import com.auction.server.dao.CollectionDAO;
 import com.auction.server.dao.ItemDAO;
 import com.auction.server.dao.NotificationDAO;
 import com.auction.server.dao.UserDAO;
@@ -13,7 +14,10 @@ import com.auction.server.model.auction.AuctionStatus;
 import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.User;
+import com.auction.server.model.item.ArtItem;
+import com.auction.server.model.item.ElectronicsItem;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.VehicleItem;
 import com.auction.server.network.SocketBroadcastManager;
 import com.auction.server.network.protocol.ActionType;
 import com.auction.server.network.protocol.SocketResponse;
@@ -279,14 +283,17 @@ public final class AuctionPersistenceService implements AuctionObserver {
         String winnerUsername = auction.getCurrentWinnerUsername();
         String sellerId = auction.getSellerId();
         double winningAmount = auction.getCurrentHighestBid();
-        String itemTitle = (auction.getItem() != null && auction.getItem().getTitle() != null)
-                ? auction.getItem().getTitle()
-                : auctionId;
+        Item item = auction.getItem();
+        String itemId = (item != null && item.getId() != null) ? item.getId() : auctionId;
+        String itemTitle = (item != null && item.getTitle() != null) ? item.getTitle() : auctionId;
+        String itemDescription = (item != null && item.getDescription() != null) ? item.getDescription() : "";
+        String itemCategory = resolveItemCategory(item);
 
         DBConnection db = DBConnection.getInstance();
         AuctionDAO auctionDAO = new AuctionDAO();
         UserDAO userDAO = new UserDAO(db);
         WalletDAO walletDAO = new WalletDAO(db);
+        CollectionDAO collectionDAO = new CollectionDAO(db);
 
         double winnerNewBalance = -1.0;
         double winnerHeld = 0.0;
@@ -355,6 +362,23 @@ public final class AuctionPersistenceService implements AuctionObserver {
                     }
                     sellerSettled = true;
                 }
+
+                if (userDAO.findById(winnerId).isPresent()) {
+                    String sellerUsername = (sellerId != null && !sellerId.isBlank())
+                            ? userDAO.findById(sellerId).map(User::getUsername).orElse(sellerId)
+                            : "";
+                    collectionDAO.addWonItem(
+                            winnerId,
+                            auctionId,
+                            itemId,
+                            sellerId,
+                            sellerUsername,
+                            itemTitle,
+                            itemDescription,
+                            itemCategory,
+                            winningAmount,
+                            LocalDateTime.now());
+                }
             }
 
             auctionDAO.updateStatus(auctionId, AuctionStatus.PAID.name());
@@ -364,7 +388,7 @@ public final class AuctionPersistenceService implements AuctionObserver {
         NotificationDAO notificationDAO = new NotificationDAO();
         if (winnerSettled) {
             String msg = String.format(
-                    "Chúc mừng! Bạn đã thắng phiên \"%s\" với giá %,.0f VNĐ. Hệ thống đã trừ -%,.0f VNĐ từ ví (số dư mới: %,.0f VNĐ).",
+                    "Chúc mừng! Bạn đã thắng phiên \"%s\" với giá %,.0f VNĐ. Hệ thống đã trừ -%,.0f VNĐ từ ví (số dư mới: %,.0f VNĐ) và lưu vật phẩm vào Bộ sưu tập của bạn!",
                     itemTitle, winningAmount, winningAmount, winnerNewBalance);
             NotificationDAO.NotificationRecord notif = notificationDAO.create(
                     winnerId, sellerId != null ? sellerId : "", auctionId,
@@ -416,6 +440,19 @@ public final class AuctionPersistenceService implements AuctionObserver {
                 .putData("unreadCount", notificationDAO.countUnread(userId))
                 .putData("notification", notifDto);
         broadcastManager.sendToUser(userId, push);
+    }
+
+    private static String resolveItemCategory(Item item) {
+        if (item instanceof ElectronicsItem) {
+            return "ELECTRONICS";
+        }
+        if (item instanceof ArtItem) {
+            return "ART";
+        }
+        if (item instanceof VehicleItem) {
+            return "VEHICLE";
+        }
+        return "OTHER";
     }
 
     private static AuctionStatus parseStatus(String raw) {

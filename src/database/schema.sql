@@ -133,6 +133,22 @@ CREATE TABLE IF NOT EXISTS user_warnings (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+-- 10. Bảng bộ sưu tập vật phẩm Bidder đã chiến thắng (user_collections)
+CREATE TABLE IF NOT EXISTS user_collections (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    auction_id TEXT NOT NULL UNIQUE,
+    item_id TEXT NOT NULL,
+    seller_id TEXT,
+    seller_username TEXT DEFAULT '',
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'ELECTRONICS',
+    winning_price REAL NOT NULL CHECK(winning_price >= 0),
+    won_at TEXT NOT NULL,
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 -- Chỉ mục tối ưu tốc độ truy vấn
 CREATE INDEX IF NOT EXISTS idx_auctions_status ON auctions(status);
 CREATE INDEX IF NOT EXISTS idx_auctions_seller ON auctions(seller_id);
@@ -143,3 +159,4 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_wallet_user ON wallet_transactions(user_id);
 CREATE INDEX IF NOT EXISTS idx_pending_auctions_status ON pending_auctions(status);
 CREATE INDEX IF NOT EXISTS idx_user_warnings_user ON user_warnings(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_collections_owner ON user_collections(owner_id);
