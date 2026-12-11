@@ -9,7 +9,9 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -108,6 +110,41 @@ public class WarningDAO {
             }
         }
         return active;
+    }
+
+    /**
+     * Nạp toàn bộ cảnh báo đang còn hiệu lực của mọi người dùng trong 1 câu truy vấn duy nhất
+     * và gom theo {@code userId} (giữ thứ tự mới nhất trước, phục vụ màn hình Admin không bị N+1 query).
+     */
+    public Map<String, List<WarningRecord>> findAllActiveWarningsGrouped(LocalDateTime now) {
+        Map<String, List<WarningRecord>> grouped = new LinkedHashMap<>();
+        LocalDateTime ref = now != null ? now : LocalDateTime.now();
+        String sql = "SELECT id, user_id, admin_id, reason, created_at, expires_at "
+                + "FROM user_warnings ORDER BY created_at DESC";
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql);
+                     ResultSet rs = stmt.executeQuery()) {
+                    while (rs.next()) {
+                        WarningRecord rec = new WarningRecord(
+                                rs.getString("id"),
+                                rs.getString("user_id"),
+                                rs.getString("admin_id"),
+                                rs.getString("reason"),
+                                rs.getString("created_at"),
+                                rs.getString("expires_at")
+                        );
+                        if (rec.isActiveAt(ref) && rec.userId() != null) {
+                            grouped.computeIfAbsent(rec.userId(), k -> new ArrayList<>()).add(rec);
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi truy vấn danh sách cảnh báo đang hiệu lực: " + e.getMessage(), e);
+            }
+        }
+        return grouped;
     }
 
     public int countActiveWarnings(String userId) {

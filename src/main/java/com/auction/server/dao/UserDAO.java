@@ -13,14 +13,35 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * UserDAO: Tầng truy xuất dữ liệu người dùng (Yêu cầu 3.4 & Thành viên 4).
  * Tương thích đồng thời SQLite, PostgreSQL (Neon/Supabase) và MySQL (TiDB Cloud/Aiven).
  */
 public class UserDAO {
+
+    /**
+     * Bản ghi tóm tắt đầy đủ phục vụ màn hình Quản trị Admin trong 1 truy vấn SQL duy nhất
+     * (tránh lỗi N+1 query khi đọc balance và trạng thái khóa từng người dùng).
+     */
+    public record AdminUserSummary(
+            String userId,
+            String username,
+            String displayName,
+            String email,
+            String role,
+            double balance,
+            boolean locked
+    ) {
+    }
 
     private final DBConnection dbConnection;
 
@@ -240,6 +261,83 @@ public class UserDAO {
             }
         }
         return list;
+    }
+
+    /**
+     * Lấy toàn bộ bản ghi tóm tắt tài khoản cho màn hình Admin trong 1 câu truy vấn duy nhất.
+     */
+    public List<AdminUserSummary> findAllAdminSummaries() {
+        List<AdminUserSummary> list = new ArrayList<>();
+        String sql = "SELECT id, username, display_name, email, role, balance, is_locked "
+                + "FROM users ORDER BY created_at DESC";
+
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (Statement stmt = conn.createStatement();
+                     ResultSet rs = stmt.executeQuery(sql)) {
+                    while (rs.next()) {
+                        String id = rs.getString("id");
+                        String username = rs.getString("username");
+                        String displayName = readOptionalString(rs, "display_name", username);
+                        String email = readOptionalString(rs, "email", "");
+                        String role = readOptionalString(rs, "role", "BIDDER");
+                        double balance = Math.max(0.0, rs.getDouble("balance"));
+                        boolean locked = rs.getInt("is_locked") == 1;
+                        list.add(new AdminUserSummary(id, username, displayName, email, role, balance, locked));
+                    }
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi truy vấn danh sách tóm tắt người dùng: " + e.getMessage(), e);
+            }
+        }
+        return list;
+    }
+
+    /**
+     * Nạp hàng loạt username theo tập userId trong 1 truy vấn SQL duy nhất (loại bỏ N+1 query ở GET_AUCTIONS).
+     */
+    public Map<String, String> findUsernamesByIds(Collection<String> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<String> uniqueIds = new LinkedHashSet<>();
+        for (String id : userIds) {
+            if (id != null && !id.isBlank()) {
+                uniqueIds.add(id.trim());
+            }
+        }
+        if (uniqueIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        String placeholders = String.join(", ", Collections.nCopies(uniqueIds.size(), "?"));
+        String sql = "SELECT id, username FROM users WHERE id IN (" + placeholders + ")";
+        Map<String, String> result = new LinkedHashMap<>();
+
+        synchronized (dbConnection) {
+            try {
+                Connection conn = dbConnection.getConnection();
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    int idx = 1;
+                    for (String id : uniqueIds) {
+                        stmt.setString(idx++, id);
+                    }
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        while (rs.next()) {
+                            String id = rs.getString("id");
+                            String username = rs.getString("username");
+                            if (id != null && username != null) {
+                                result.put(id, username);
+                            }
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                throw new RuntimeException("Lỗi truy vấn hàng loạt tên người dùng: " + e.getMessage(), e);
+            }
+        }
+        return result;
     }
 
     /**
