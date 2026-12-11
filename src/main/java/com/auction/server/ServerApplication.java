@@ -52,7 +52,10 @@ public class ServerApplication {
 
         try (AuctionServer server = new AuctionServer(config.bindAddress(), config.port())) {
             int restoredAuctions = AuctionPersistenceService.getInstance()
-                    .initializeAndLoad(AuctionManager.getInstance(), server.getActiveBidders());
+                    .initializeAndLoad(
+                            AuctionManager.getInstance(),
+                            server.getActiveBidders(),
+                            server.getBroadcastManager());
             if (restoredAuctions > 0) {
                 System.out.println("Đã khôi phục " + restoredAuctions + " phiên đấu giá từ cơ sở dữ liệu.");
             }

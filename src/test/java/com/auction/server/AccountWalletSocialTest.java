@@ -922,4 +922,118 @@ class AccountWalletSocialTest {
             httpServer.stop(0);
         }
     }
+
+    @Test
+    @DisplayName("15. Tự động thanh toán khi phiên hết giờ: trừ tiền Bidder thắng, cộng tiền Seller, ghi lịch sử ví & đẩy Realtime")
+    void testAutomaticSettlementOnTimerExpirationTransfersFundsAndPushesRealtime() throws Exception {
+        com.auction.server.service.AuctionPersistenceService.getInstance()
+                .initializeAndLoad(
+                        AuctionManager.getInstance(),
+                        server.getActiveBidders(),
+                        server.getBroadcastManager());
+
+        new UserDAO().updateBalance("SELLER-01", 1_000_000.0);
+
+        try (var sellerClient = connectAndLogin("shop_seller", "Password123!");
+             var bidderClient = connectAndLogin("minh_bidder", "Password123!")) {
+            var sellerAccount = new AccountClientService(sellerClient);
+            var bidderAccount = new AccountClientService(bidderClient);
+
+            String auctionId = createApprovedAuction(sellerClient);
+            SocketResponse bidResp = bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auctionId)
+                    .putPayload("amount", 2_500_000.0));
+            assertTrue(bidResp.isSuccess(), bidResp.getMessage());
+
+            // Trong lúc phiên đang chạy: Bidder vẫn có tổng số dư 10tr nhưng bị phong tỏa 2.5tr
+            var midWallet = bidderAccount.getWallet();
+            assertEquals(10_000_000.0, midWallet.balance(), 0.01);
+            assertEquals(2_500_000.0, midWallet.heldBalance(), 0.01);
+            assertEquals(7_500_000.0, midWallet.availableBalance(), 0.01);
+
+            CountDownLatch bidderPushLatch = new CountDownLatch(1);
+            CountDownLatch sellerPushLatch = new CountDownLatch(1);
+            AtomicReference<Double> bidderPushedBal = new AtomicReference<>();
+            AtomicReference<Double> sellerPushedBal = new AtomicReference<>();
+
+            bidderClient.addRealtimeListener(resp -> {
+                if (resp.getAction() == ActionType.NOTIFY_UPDATE
+                        && "AUCTION_SETTLED".equals(resp.getData().get("eventType"))
+                        && resp.getData().get("balance") instanceof Number n) {
+                    bidderPushedBal.set(n.doubleValue());
+                    bidderPushLatch.countDown();
+                }
+            });
+            sellerClient.addRealtimeListener(resp -> {
+                if (resp.getAction() == ActionType.NOTIFY_UPDATE
+                        && "AUCTION_SETTLED".equals(resp.getData().get("eventType"))
+                        && resp.getData().get("balance") instanceof Number n) {
+                    sellerPushedBal.set(n.doubleValue());
+                    sellerPushLatch.countDown();
+                }
+            });
+
+            // Giả lập phiên hết giờ tự nhiên
+            var auction = AuctionManager.getInstance().getAuctionOrThrow(auctionId);
+            AuctionManager.getInstance().tickLifecycle(auction.getEndTime().plusSeconds(2));
+
+            assertTrue(bidderPushLatch.await(5, TimeUnit.SECONDS), "Bidder phải nhận thông báo trừ tiền Realtime!");
+            assertTrue(sellerPushLatch.await(5, TimeUnit.SECONDS), "Seller phải nhận thông báo cộng tiền Realtime!");
+            assertEquals(7_500_000.0, bidderPushedBal.get(), 0.01);
+            assertEquals(3_500_000.0, sellerPushedBal.get(), 0.01);
+
+            // Kiểm tra trạng thái phiên trong RAM & DB đã chuyển sang PAID
+            assertEquals(com.auction.server.model.auction.AuctionStatus.PAID, auction.getStatus());
+            assertEquals("PAID", new AuctionDAO().findById(auctionId).orElseThrow().status());
+
+            // Kiểm tra ví Bidder & lịch sử giao dịch
+            var finalBidderWallet = bidderAccount.getWallet();
+            assertEquals(7_500_000.0, finalBidderWallet.balance(), 0.01);
+            assertEquals(0.0, finalBidderWallet.heldBalance(), 0.01);
+            assertEquals(7_500_000.0, finalBidderWallet.availableBalance(), 0.01);
+            assertTrue(finalBidderWallet.transactions().stream()
+                    .anyMatch(tx -> "WITHDRAW".equals(tx.type()) && Math.abs(tx.amount() - 2_500_000.0) < 0.01));
+
+            // Kiểm tra ví Seller & lịch sử giao dịch
+            var finalSellerWallet = sellerAccount.getWallet();
+            assertEquals(3_500_000.0, finalSellerWallet.balance(), 0.01);
+            assertTrue(finalSellerWallet.transactions().stream()
+                    .anyMatch(tx -> "DEPOSIT".equals(tx.type()) && Math.abs(tx.amount() - 2_500_000.0) < 0.01));
+
+            // Gọi lại settlement nhiều lần phải chống trùng lặp (idempotent)
+            com.auction.server.service.AuctionPersistenceService.getInstance()
+                    .settleFinishedAuctionIfNeeded(auction, server.getActiveBidders(), server.getBroadcastManager());
+            assertEquals(7_500_000.0, bidderAccount.getWallet().balance(), 0.01);
+            assertEquals(3_500_000.0, sellerAccount.getWallet().balance(), 0.01);
+        }
+    }
+
+    @Test
+    @DisplayName("16. Người bán đóng phiên sớm (CLOSE_AUCTION): tự động trừ tiền Bidder thắng & cộng tiền Seller ngay")
+    void testEarlyCloseAuctionSettlesWinnerAndSellerImmediately() throws Exception {
+        new UserDAO().updateBalance("SELLER-01", 500_000.0);
+
+        try (var sellerClient = connectAndLogin("shop_seller", "Password123!");
+             var bidderClient = connectAndLogin("minh_bidder", "Password123!")) {
+            var sellerAccount = new AccountClientService(sellerClient);
+            var bidderAccount = new AccountClientService(bidderClient);
+
+            String auctionId = createApprovedAuction(sellerClient);
+            SocketResponse bidResp = bidderClient.sendRequest(SocketRequest.of(ActionType.PLACE_BID, "BIDDER-01", auctionId)
+                    .putPayload("amount", 3_000_000.0));
+            assertTrue(bidResp.isSuccess(), bidResp.getMessage());
+
+            SocketResponse closeResp = sellerClient.sendRequest(
+                    SocketRequest.of(ActionType.CLOSE_AUCTION, "SELLER-01", auctionId));
+            assertTrue(closeResp.isSuccess(), closeResp.getMessage());
+
+            var finalBidderWallet = bidderAccount.getWallet();
+            assertEquals(7_000_000.0, finalBidderWallet.balance(), 0.01);
+            assertEquals(0.0, finalBidderWallet.heldBalance(), 0.01);
+            assertEquals(7_000_000.0, finalBidderWallet.availableBalance(), 0.01);
+
+            var finalSellerWallet = sellerAccount.getWallet();
+            assertEquals(3_500_000.0, finalSellerWallet.balance(), 0.01);
+            assertEquals("PAID", new AuctionDAO().findById(auctionId).orElseThrow().status());
+        }
+    }
 }

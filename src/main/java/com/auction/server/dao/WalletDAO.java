@@ -23,7 +23,11 @@ public class WalletDAO {
             String type,
             double amount,
             double balanceAfter,
+            String note,
             String createdAt) {
+        public WalletTransaction(String id, String userId, String type, double amount, double balanceAfter, String createdAt) {
+            this(id, userId, type, amount, balanceAfter, "", createdAt);
+        }
     }
 
     private static final DateTimeFormatter TX_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
@@ -38,8 +42,13 @@ public class WalletDAO {
     }
 
     public WalletTransaction recordTransaction(String userId, String type, double amount, double balanceAfter) {
+        return recordTransaction(userId, type, amount, balanceAfter, "");
+    }
+
+    public WalletTransaction recordTransaction(String userId, String type, double amount, double balanceAfter, String note) {
         String id = "TXN-" + LocalDateTime.now().format(TX_DATE) + "-"
                 + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String safeNote = note != null ? note.trim() : "";
         String createdAt = LocalDateTime.now().toString();
         String sql = "INSERT INTO wallet_transactions (id, user_id, type, amount, balance_after, created_at) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
@@ -59,7 +68,7 @@ public class WalletDAO {
                 throw new RuntimeException("Lỗi lưu lịch sử giao dịch ví: " + e.getMessage(), e);
             }
         }
-        return new WalletTransaction(id, userId, type, amount, balanceAfter, createdAt);
+        return new WalletTransaction(id, userId, type, amount, balanceAfter, safeNote, createdAt);
     }
 
     public List<WalletTransaction> findByUserId(String userId) {
@@ -82,6 +91,7 @@ public class WalletDAO {
                                     rs.getString("type"),
                                     rs.getDouble("amount"),
                                     rs.getDouble("balance_after"),
+                                    "",
                                     rs.getString("created_at")));
                         }
                     }

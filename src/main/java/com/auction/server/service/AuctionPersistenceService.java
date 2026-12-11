@@ -3,7 +3,9 @@ package com.auction.server.service;
 import com.auction.server.dao.AuctionDAO;
 import com.auction.server.dao.BidDAO;
 import com.auction.server.dao.ItemDAO;
+import com.auction.server.dao.NotificationDAO;
 import com.auction.server.dao.UserDAO;
+import com.auction.server.dao.WalletDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.auction.AuctionSnapshot;
@@ -12,11 +14,16 @@ import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.User;
 import com.auction.server.model.item.Item;
+import com.auction.server.network.SocketBroadcastManager;
+import com.auction.server.network.protocol.ActionType;
+import com.auction.server.network.protocol.SocketResponse;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 
@@ -32,6 +39,9 @@ public final class AuctionPersistenceService implements AuctionObserver {
     private static final DateTimeFormatter SQLITE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    private volatile ConcurrentMap<String, Bidder> runtimeActiveBidders;
+    private volatile SocketBroadcastManager runtimeBroadcastManager;
+
     private AuctionPersistenceService() {
     }
 
@@ -40,13 +50,34 @@ public final class AuctionPersistenceService implements AuctionObserver {
     }
 
     /**
-     * Khôi phục toàn bộ phiên đấu giá và mặt hàng đã lưu từ SQLite vào AuctionManager,
+     * Gắn ngữ cảnh runtime của AuctionServer (bộ nhớ ví Bidder đang hoạt động & trình đẩy Realtime)
+     * để quá trình thanh toán tự động cập nhật đồng bộ cả RAM, Database lẫn giao diện người dùng.
+     */
+    public void attachRuntimeContext(ConcurrentMap<String, Bidder> activeBidders,
+                                     SocketBroadcastManager broadcastManager) {
+        if (activeBidders != null) {
+            this.runtimeActiveBidders = activeBidders;
+        }
+        if (broadcastManager != null) {
+            this.runtimeBroadcastManager = broadcastManager;
+        }
+    }
+
+    /**
+     * Khôi phục toàn bộ phiên đấu giá và mặt hàng đã lưu từ Database vào AuctionManager,
      * đồng thời đăng ký Observer lưu tự động cho các thay đổi tiếp theo.
      */
     public int initializeAndLoad(AuctionManager auctionManager, ConcurrentMap<String, Bidder> activeBidders) {
+        return initializeAndLoad(auctionManager, activeBidders, this.runtimeBroadcastManager);
+    }
+
+    public int initializeAndLoad(AuctionManager auctionManager,
+                                 ConcurrentMap<String, Bidder> activeBidders,
+                                 SocketBroadcastManager broadcastManager) {
         if (auctionManager == null) {
             return 0;
         }
+        attachRuntimeContext(activeBidders, broadcastManager);
         auctionManager.addGlobalObserver(this);
 
         DBConnection db = DBConnection.getInstance();
@@ -107,6 +138,15 @@ public final class AuctionPersistenceService implements AuctionObserver {
 
             auctionManager.registerAuction(auction);
             auction.checkAndUpdateLifecycle(LocalDateTime.now());
+            if (auction.getStatus() == AuctionStatus.FINISHED
+                    && auction.getCurrentWinnerId() != null
+                    && !auction.getCurrentWinnerId().isBlank()
+                    && auction.getCurrentHighestBid() > 0.0) {
+                double winnerDbBal = userDAO.findBalance(auction.getCurrentWinnerId());
+                if (winnerDbBal >= auction.getCurrentHighestBid()) {
+                    settleFinishedAuctionIfNeeded(auction, activeBidders, broadcastManager);
+                }
+            }
             loadedCount++;
         }
         return loadedCount;
@@ -178,20 +218,204 @@ public final class AuctionPersistenceService implements AuctionObserver {
         }
         try {
             AuctionDAO auctionDAO = new AuctionDAO();
-            if (auctionDAO.findById(auction.getId()).isEmpty()) {
+            Optional<AuctionDAO.AuctionRecord> existingOpt = auctionDAO.findById(auction.getId());
+            if (existingOpt.isEmpty()) {
                 return;
             }
-            auctionDAO.updateStatus(auction.getId(), newStatus.name());
+            if (newStatus == AuctionStatus.FINISHED) {
+                auctionDAO.updateStatus(auction.getId(), AuctionStatus.FINISHED.name());
+                if (auction.getCurrentWinnerId() != null
+                        && !auction.getCurrentWinnerId().isBlank()
+                        && auction.getCurrentHighestBid() > 0.0) {
+                    auction.markAsPaid();
+                }
+                return;
+            }
 
             if (newStatus == AuctionStatus.PAID) {
-                String winnerId = auction.getCurrentWinnerId();
-                Bidder winner = auction.getCurrentWinner();
-                if (winnerId != null && winner != null) {
-                    new UserDAO(DBConnection.getInstance()).updateBalance(winnerId, winner.getBalance());
-                }
+                settlePaidAuction(auction, this.runtimeActiveBidders, this.runtimeBroadcastManager);
+                return;
             }
+
+            auctionDAO.updateStatus(auction.getId(), newStatus.name());
         } catch (RuntimeException ignored) {
         }
+    }
+
+    /**
+     * Đảm bảo một phiên vừa chuyển sang {@code FINISHED} có người thắng sẽ được chốt thanh toán
+     * (trừ tiền Bidder thắng & cộng tiền Seller) kể cả khi Observer persistence chưa được đăng ký.
+     */
+    public void settleFinishedAuctionIfNeeded(Auction auction,
+                                              ConcurrentMap<String, Bidder> activeBidders,
+                                              SocketBroadcastManager broadcastManager) {
+        if (auction == null) {
+            return;
+        }
+        attachRuntimeContext(activeBidders, broadcastManager);
+        if (auction.getStatus() == AuctionStatus.FINISHED
+                && auction.getCurrentWinnerId() != null
+                && !auction.getCurrentWinnerId().isBlank()
+                && auction.getCurrentHighestBid() > 0.0) {
+            auction.markAsPaid();
+        }
+        if (auction.getStatus() == AuctionStatus.PAID) {
+            settlePaidAuction(auction, activeBidders, broadcastManager);
+        }
+    }
+
+    /**
+     * Thanh toán nguyên tử và chống trùng lặp (idempotent) khi phiên đấu giá chuyển sang PAID:
+     * 1) Trừ tiền người thắng (Bidder) trong DB + đồng bộ bộ nhớ activeBidders + ghi lịch sử ví (WITHDRAW).
+     * 2) Cộng tiền chủ phiên (Seller) trong DB + đồng bộ bộ nhớ activeBidders + ghi lịch sử ví (DEPOSIT).
+     * 3) Cập nhật trạng thái phiên thành PAID trong DB.
+     * 4) Tạo thông báo & đẩy cập nhật số dư ví Realtime tới cả Bidder và Seller.
+     */
+    private void settlePaidAuction(Auction auction,
+                                   ConcurrentMap<String, Bidder> activeBidders,
+                                   SocketBroadcastManager broadcastManager) {
+        String auctionId = auction.getId();
+        String winnerId = auction.getCurrentWinnerId();
+        String winnerUsername = auction.getCurrentWinnerUsername();
+        String sellerId = auction.getSellerId();
+        double winningAmount = auction.getCurrentHighestBid();
+        String itemTitle = (auction.getItem() != null && auction.getItem().getTitle() != null)
+                ? auction.getItem().getTitle()
+                : auctionId;
+
+        DBConnection db = DBConnection.getInstance();
+        AuctionDAO auctionDAO = new AuctionDAO();
+        UserDAO userDAO = new UserDAO(db);
+        WalletDAO walletDAO = new WalletDAO(db);
+
+        double winnerNewBalance = -1.0;
+        double winnerHeld = 0.0;
+        boolean winnerSettled = false;
+
+        double sellerNewBalance = -1.0;
+        double sellerHeld = 0.0;
+        boolean sellerSettled = false;
+
+        synchronized (db) {
+            Optional<AuctionDAO.AuctionRecord> existingOpt = auctionDAO.findById(auctionId);
+            if (existingOpt.isEmpty()) {
+                return;
+            }
+            if (AuctionStatus.PAID.name().equalsIgnoreCase(existingOpt.get().status())) {
+                // Đã thanh toán trước đó -> tuyệt đối không trừ/cộng tiền lặp lại
+                return;
+            }
+
+            if (winnerId != null && !winnerId.isBlank() && Double.isFinite(winningAmount) && winningAmount > 0.0) {
+                boolean selfSale = sellerId != null && sellerId.equals(winnerId);
+
+                if (userDAO.findById(winnerId).isPresent()) {
+                    double winnerOldBalance = userDAO.findBalance(winnerId);
+                    winnerNewBalance = selfSale ? winnerOldBalance : Math.max(0.0, winnerOldBalance - winningAmount);
+                    if (!selfSale) {
+                        userDAO.updateBalance(winnerId, winnerNewBalance);
+                        walletDAO.recordTransaction(
+                                winnerId,
+                                "WITHDRAW",
+                                winningAmount,
+                                winnerNewBalance,
+                                "Thanh toán thắng đấu giá: " + itemTitle + " (" + auctionId + ")");
+                    }
+
+                    Bidder winnerInMem = (activeBidders != null) ? activeBidders.get(winnerId) : null;
+                    if (winnerInMem != null) {
+                        winnerInMem.setBalance(winnerNewBalance);
+                        winnerHeld = winnerInMem.getHeldBalance();
+                    }
+                    Bidder auctionWinner = auction.getCurrentWinner();
+                    if (auctionWinner != null) {
+                        auctionWinner.setBalance(winnerNewBalance);
+                        if (winnerInMem == null) {
+                            winnerHeld = auctionWinner.getHeldBalance();
+                        }
+                    }
+                    winnerSettled = !selfSale;
+                }
+
+                if (!selfSale && sellerId != null && !sellerId.isBlank() && userDAO.findById(sellerId).isPresent()) {
+                    double sellerOldBalance = userDAO.findBalance(sellerId);
+                    sellerNewBalance = sellerOldBalance + winningAmount;
+                    userDAO.updateBalance(sellerId, sellerNewBalance);
+                    walletDAO.recordTransaction(
+                            sellerId,
+                            "DEPOSIT",
+                            winningAmount,
+                            sellerNewBalance,
+                            "Nhận tiền bán đấu giá: " + itemTitle + " (" + auctionId + ")");
+
+                    Bidder sellerInMem = (activeBidders != null) ? activeBidders.get(sellerId) : null;
+                    if (sellerInMem != null) {
+                        sellerInMem.setBalance(sellerNewBalance);
+                        sellerHeld = sellerInMem.getHeldBalance();
+                    }
+                    sellerSettled = true;
+                }
+            }
+
+            auctionDAO.updateStatus(auctionId, AuctionStatus.PAID.name());
+        }
+
+        // Gửi thông báo & đẩy số dư ví mới theo thời gian thực cho cả Bidder thắng và Seller chủ phiên
+        NotificationDAO notificationDAO = new NotificationDAO();
+        if (winnerSettled) {
+            String msg = String.format(
+                    "Chúc mừng! Bạn đã thắng phiên \"%s\" với giá %,.0f VNĐ. Hệ thống đã trừ -%,.0f VNĐ từ ví (số dư mới: %,.0f VNĐ).",
+                    itemTitle, winningAmount, winningAmount, winnerNewBalance);
+            NotificationDAO.NotificationRecord notif = notificationDAO.create(
+                    winnerId, sellerId != null ? sellerId : "", auctionId,
+                    "Thanh toán thắng đấu giá thành công", msg);
+            pushSettlementNotification(
+                    broadcastManager, notificationDAO, winnerId, auctionId, msg, notif,
+                    winnerNewBalance, winnerHeld);
+        }
+
+        if (sellerSettled) {
+            String winnerLabel = (winnerUsername != null && !winnerUsername.isBlank()) ? "@" + winnerUsername : winnerId;
+            String msg = String.format(
+                    "Phiên \"%s\" đã kết thúc thành công (người thắng: %s). Hệ thống đã cộng +%,.0f VNĐ vào ví của bạn (số dư mới: %,.0f VNĐ).",
+                    itemTitle, winnerLabel, winningAmount, sellerNewBalance);
+            NotificationDAO.NotificationRecord notif = notificationDAO.create(
+                    sellerId, winnerId != null ? winnerId : "", auctionId,
+                    "Đã nhận tiền bán đấu giá", msg);
+            pushSettlementNotification(
+                    broadcastManager, notificationDAO, sellerId, auctionId, msg, notif,
+                    sellerNewBalance, sellerHeld);
+        }
+    }
+
+    private static void pushSettlementNotification(SocketBroadcastManager broadcastManager,
+                                                   NotificationDAO notificationDAO,
+                                                   String userId,
+                                                   String auctionId,
+                                                   String message,
+                                                   NotificationDAO.NotificationRecord notif,
+                                                   double newBalance,
+                                                   double heldBalance) {
+        if (broadcastManager == null || userId == null || userId.isBlank()) {
+            return;
+        }
+        Map<String, Object> notifDto = new LinkedHashMap<>();
+        notifDto.put("id", notif.id());
+        notifDto.put("sellerId", notif.sellerId());
+        notifDto.put("auctionId", notif.auctionId());
+        notifDto.put("title", notif.title());
+        notifDto.put("message", notif.message());
+        notifDto.put("read", notif.read());
+        notifDto.put("createdAt", notif.createdAt());
+
+        SocketResponse push = SocketResponse.broadcast(ActionType.NOTIFY_UPDATE, auctionId, message)
+                .putData("eventType", "AUCTION_SETTLED")
+                .putData("balance", newBalance)
+                .putData("heldBalance", heldBalance)
+                .putData("availableBalance", Math.max(0.0, newBalance - heldBalance))
+                .putData("unreadCount", notificationDAO.countUnread(userId))
+                .putData("notification", notifDto);
+        broadcastManager.sendToUser(userId, push);
     }
 
     private static AuctionStatus parseStatus(String raw) {
