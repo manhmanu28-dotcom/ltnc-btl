@@ -44,6 +44,9 @@ public final class SellerProfileDialog {
         Label metaLabel = label("", "muted");
         Label bioLabel = label("", "form-hint");
         bioLabel.setWrapText(true);
+        Label hotlineLabel = label("", "field-caption");
+        hotlineLabel.setVisible(false);
+        hotlineLabel.setManaged(false);
 
         Button followBtn = new Button("+ Theo dõi người bán");
         followBtn.getStyleClass().add("primary-button");
@@ -74,6 +77,10 @@ public final class SellerProfileDialog {
             metaLabel.setText(String.format("Đánh giá ★ %.1f  ·  %d người theo dõi  ·  %d sản phẩm đã đăng bán",
                     snap.rating(), snap.followerCount(), snap.listedAuctions().size()));
             bioLabel.setText(snap.bio().isBlank() ? "Người bán trên sàn đấu giá trực tuyến BIDION." : snap.bio());
+            boolean hasHotline = snap.phone() != null && !snap.phone().isBlank();
+            hotlineLabel.setText(hasHotline ? "Hotline gian hàng: " + snap.phone() : "");
+            hotlineLabel.setVisible(hasHotline);
+            hotlineLabel.setManaged(hasHotline);
 
             currentlyFollowing.set(snap.following());
             if (!snap.self()) {
@@ -169,6 +176,7 @@ public final class SellerProfileDialog {
                 label("HỒ SƠ NGƯỜI BÁN", "eyebrow"),
                 topRow,
                 bioLabel,
+                hotlineLabel,
                 statusLabel,
                 scrollPane);
         card.setPadding(new Insets(22));

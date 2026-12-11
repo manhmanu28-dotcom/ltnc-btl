@@ -76,11 +76,14 @@ public class AuctionListController implements AutoCloseable {
     private final Button reloadButton = new Button("Tải danh sách");
     private final Button createAuctionButton = new Button("+ Đăng bán sản phẩm");
     private final Button copyInviteButton = new Button("Sao chép địa chỉ mời");
-    private final TextField hostField = new TextField(com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.host());
-    private final TextField portField = new TextField(String.valueOf(com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.port()));
+    private final TextField hostField = new TextField(
+            com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.host());
+    private final TextField portField = new TextField(
+            String.valueOf(com.auction.client.service.ConnectionPreferences.DEFAULT_ENDPOINT.port()));
     private TitledPane connectionSettings;
     private final Label connectionLabel = new Label("");
-    private final Label subtitleLabel = AuctionTheme.label("Khám phá những món đồ có câu chuyện. Bắt đầu phiên đấu giá của bạn hôm nay.", "muted");
+    private final Label subtitleLabel = AuctionTheme
+            .label("Khám phá những món đồ có câu chuyện. Bắt đầu phiên đấu giá của bạn hôm nay.", "muted");
     private final AuctionListService auctionService = new AuctionListService();
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "Auction-List-Loader");
@@ -95,7 +98,8 @@ public class AuctionListController implements AutoCloseable {
     private final TilePane productGrid = new TilePane();
     private final ScrollPane products = new ScrollPane();
     private final SkinPromoBanner promoBanner = new SkinPromoBanner();
-    private final Label emptyMessage = AuctionTheme.label("Chưa có phiên đấu giá. Bấm Tải danh sách để cập nhật.", "muted");
+    private final Label emptyMessage = AuctionTheme.label("Chưa có phiên đấu giá. Bấm Tải danh sách để cập nhật.",
+            "muted");
     private final Map<String, AuctionListService.SellerMeta> sellerByAuction = new java.util.concurrent.ConcurrentHashMap<>();
     private AuthenticatedSession session;
     private AuctionRoomController roomController;
@@ -104,8 +108,8 @@ public class AuctionListController implements AutoCloseable {
     private String activeRoomAuctionId;
     private String activeRoomTitle;
     private double savedMarketplaceScroll;
-    private final DecimalFormat currencyFormat =
-            new DecimalFormat("#,##0.## 'VNĐ'", DecimalFormatSymbols.getInstance(Locale.US));
+    private final DecimalFormat currencyFormat = new DecimalFormat("#,##0.## 'VNĐ'",
+            DecimalFormatSymbols.getInstance(Locale.US));
 
     public AuctionListController() {
         buildView();
@@ -123,7 +127,10 @@ public class AuctionListController implements AutoCloseable {
         loadAuctions();
     }
 
-    /** Cập nhật phiên sau khi người dùng chuyển đổi vai trò BIDDER <-> SELLER ngay trong ứng dụng. */
+    /**
+     * Cập nhật phiên sau khi người dùng chuyển đổi vai trò BIDDER <-> SELLER ngay
+     * trong ứng dụng.
+     */
     public void updateSession(AuthenticatedSession updatedSession) {
         if (updatedSession == null) {
             return;
@@ -145,7 +152,8 @@ public class AuctionListController implements AutoCloseable {
         createAuctionButton.setVisible(isSeller);
         createAuctionButton.setManaged(isSeller);
         if (isAdmin) {
-            subtitleLabel.setText("Chế độ Quản trị viên (Admin): duyệt hàng đợi sản phẩm, gửi cảnh báo 7 ngày và quản lý tài khoản.");
+            subtitleLabel.setText(
+                    "Chế độ Quản trị viên (Admin): duyệt hàng đợi sản phẩm, gửi cảnh báo 7 ngày và quản lý tài khoản.");
         } else {
             subtitleLabel.setText(isSeller
                     ? "Chế độ Người bán: gửi sản phẩm vào hàng đợi chờ Admin duyệt và theo dõi diễn biến các phiên."
@@ -262,7 +270,8 @@ public class AuctionListController implements AutoCloseable {
         searchField.textProperty().addListener((observable, before, value) -> filterAuctions());
         statusFilter.valueProperty().addListener((observable, before, value) -> filterAuctions());
         HBox filters = new HBox(12, searchField, statusFilter);
-        VBox header = new VBox(14, AuctionTheme.label("KHÁM PHÁ / PHIÊN ĐẤU GIÁ", "eyebrow"), heading, subtitleLabel, statistics, filters, connectionLabel);
+        VBox header = new VBox(14, AuctionTheme.label("KHÁM PHÁ / PHIÊN ĐẤU GIÁ", "eyebrow"), heading, subtitleLabel,
+                statistics, filters, connectionLabel);
 
         configureTable();
         productGrid.setHgap(20);
@@ -331,7 +340,8 @@ public class AuctionListController implements AutoCloseable {
             Label title = AuctionTheme.label(auction.itemTitle(), "product-title");
             title.setWrapText(true);
             title.setMinHeight(48);
-            Button inspect = new Button((session != null && session.isSellerAccount()) ? "Theo dõi phiên  →" : "Xem phiên  →");
+            Button inspect = new Button(
+                    (session != null && session.isSellerAccount()) ? "Theo dõi phiên  →" : "Xem phiên  →");
             inspect.getStyleClass().add("secondary-button");
             inspect.setMaxWidth(Double.MAX_VALUE);
             inspect.setOnAction(event -> {
@@ -401,13 +411,15 @@ public class AuctionListController implements AutoCloseable {
                 }
             };
             task.setOnSucceeded(done -> {
-                if (closed) return;
+                if (closed)
+                    return;
                 auctions.removeIf(item -> auctionId.equals(item.auctionId()));
                 sellerByAuction.remove(auctionId);
                 filterAuctions();
             });
             task.setOnFailed(done -> {
-                if (closed) return;
+                if (closed)
+                    return;
                 confirm.setDisable(false);
                 cancel.setDisable(false);
                 feedback.getStyleClass().add("message-error");
@@ -430,7 +442,7 @@ public class AuctionListController implements AutoCloseable {
         filteredAuctions.setPredicate(auction -> (auction.itemTitle().toLowerCase(Locale.ROOT).contains(query)
                 || auction.auctionId().toLowerCase(Locale.ROOT).contains(query))
                 && (statusFilter.getSelectionModel().getSelectedIndex() == 0
-                || statusText(auction.status()).equals(selectedStatus)));
+                        || statusText(auction.status()).equals(selectedStatus)));
         if (!loading) {
             updateEmptyState();
         }
@@ -447,23 +459,21 @@ public class AuctionListController implements AutoCloseable {
 
     private void configureTable() {
         TableColumn<AuctionSummary, String> idColumn = new TableColumn<>("Mã phiên");
-        idColumn.setCellValueFactory(cell ->
-                new ReadOnlyStringWrapper(cell.getValue().auctionId()));
+        idColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().auctionId()));
         idColumn.setPrefWidth(130);
 
         TableColumn<AuctionSummary, String> titleColumn = new TableColumn<>("Tên sản phẩm");
-        titleColumn.setCellValueFactory(cell ->
-                new ReadOnlyStringWrapper(cell.getValue().itemTitle()));
+        titleColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().itemTitle()));
         titleColumn.setPrefWidth(330);
 
         // Giữ giá ở dạng số để thao tác sắp xếp theo giá chính xác.
         TableColumn<AuctionSummary, Double> priceColumn = new TableColumn<>("Giá hiện tại");
-        priceColumn.setCellValueFactory(cell ->
-                new ReadOnlyObjectWrapper<>(cell.getValue().currentHighestBid()));
+        priceColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue().currentHighestBid()));
         priceColumn.setCellFactory(column -> new TableCell<>() {
             {
                 getStyleClass().add("price-cell");
             }
+
             @Override
             protected void updateItem(Double amount, boolean empty) {
                 super.updateItem(amount, empty);
@@ -473,8 +483,7 @@ public class AuctionListController implements AutoCloseable {
         priceColumn.setPrefWidth(180);
 
         TableColumn<AuctionSummary, String> statusColumn = new TableColumn<>("Trạng thái");
-        statusColumn.setCellValueFactory(cell ->
-                new ReadOnlyStringWrapper(cell.getValue().status()));
+        statusColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().status()));
         statusColumn.setCellFactory(column -> new TableCell<>() {
             @Override
             protected void updateItem(String status, boolean empty) {
@@ -526,7 +535,8 @@ public class AuctionListController implements AutoCloseable {
 
         setLoading(true);
         auctionTable.setPlaceholder(new Label("Đang tải danh sách…"));
-        if (auctions.isEmpty()) emptyMessage.setText("Đang tải các phiên đấu giá…");
+        if (auctions.isEmpty())
+            emptyMessage.setText("Đang tải các phiên đấu giá…");
         connectionLabel.setText("Đang tải danh sách phiên đấu giá…");
 
         loadTask = new Task<>() {
@@ -638,7 +648,8 @@ public class AuctionListController implements AutoCloseable {
                 }
                 upsertAuction(updated);
                 if ("AUCTION_CREATED".equals(eventType)) {
-                    connectionLabel.setText("Cập nhật trực tiếp: " + (serverMessage != null ? serverMessage : updated.itemTitle()));
+                    connectionLabel.setText(
+                            "Cập nhật trực tiếp: " + (serverMessage != null ? serverMessage : updated.itemTitle()));
                 } else if (action == ActionType.BID_UPDATE && serverMessage != null) {
                     connectionLabel.setText("Cập nhật giá trực tiếp: " + serverMessage);
                 }
@@ -763,7 +774,10 @@ public class AuctionListController implements AutoCloseable {
         openEmbeddedRoom(auctionId, title);
     }
 
-    /** Mở phòng đấu giá trực tiếp ngay trong cửa sổ chính (không tạo cửa sổ mới, không tràn màn hình). */
+    /**
+     * Mở phòng đấu giá trực tiếp ngay trong cửa sổ chính (không tạo cửa sổ mới,
+     * không tràn màn hình).
+     */
     private void openEmbeddedRoom(String auctionId, String itemTitle) {
         if (activeInlineView != null) {
             activeInlineView.dispose();
@@ -816,7 +830,10 @@ public class AuctionListController implements AutoCloseable {
         preview.showAndWait();
     }
 
-    /** Mở trang đăng bán sản phẩm trực tiếp trong cửa sổ chính (không bật cửa sổ Dialog mới). */
+    /**
+     * Mở trang đăng bán sản phẩm trực tiếp trong cửa sổ chính (không bật cửa sổ
+     * Dialog mới).
+     */
     private void showCreateAuctionDialog() {
         if (session == null && !previewMode) {
             connectionLabel.setText("Vui lòng đăng nhập để đăng bán sản phẩm.");
@@ -833,8 +850,8 @@ public class AuctionListController implements AutoCloseable {
         titleField.setPromptText("Chọn một skin từ danh mục phía trên");
         titleField.setEditable(false);
         SkinPicker picker = new SkinPicker();
-        picker.selectedSkinProperty().addListener((observable, before, skin) ->
-                titleField.setText(skin == null ? "" : skin.name()));
+        picker.selectedSkinProperty()
+                .addListener((observable, before, skin) -> titleField.setText(skin == null ? "" : skin.name()));
         ComboBox<String> wearField = new ComboBox<>();
         wearField.setId("auction-skin-wear");
         wearField.setAccessibleText("Độ hao mòn của skin");
@@ -868,7 +885,8 @@ public class AuctionListController implements AutoCloseable {
         GridPane.setHgrow(titleField, Priority.ALWAYS);
         GridPane.setHgrow(wearField, Priority.ALWAYS);
 
-        Label formFeedback = new Label("Sản phẩm đăng bán sẽ được chuyển vào hàng đợi chờ Admin xác nhận trước khi hiển thị lên sàn.");
+        Label formFeedback = new Label(
+                "Sản phẩm đăng bán sẽ được chuyển vào hàng đợi chờ Admin xác nhận trước khi hiển thị lên sàn.");
         formFeedback.getStyleClass().add("form-hint");
         formFeedback.setWrapText(true);
 
@@ -899,7 +917,8 @@ public class AuctionListController implements AutoCloseable {
                 int duration = Integer.parseInt(durationField.getText().trim());
 
                 if (title.isEmpty() || startingPrice <= 0 || minIncrement <= 0 || duration <= 0) {
-                    throw new IllegalArgumentException("Vui lòng nhập đầy đủ tên sản phẩm và các giá trị số hợp lệ (> 0).");
+                    throw new IllegalArgumentException(
+                            "Vui lòng nhập đầy đủ tên sản phẩm và các giá trị số hợp lệ (> 0).");
                 }
 
                 submitBtn.disableProperty().unbind();
@@ -942,7 +961,7 @@ public class AuctionListController implements AutoCloseable {
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         Label source = AuctionTheme.label("Danh mục gồm " + SkinCatalog.all().size()
-                + " skin · Ảnh tham khảo: CSGOSKINS.GG", "form-hint");
+                + " skin", "form-hint");
         source.setWrapText(true);
 
         VBox card = new VBox(14,
@@ -976,9 +995,12 @@ public class AuctionListController implements AutoCloseable {
     }
 
     /** Tự động định dạng số nguyên VNĐ khi nhập (ví dụ: 12000 -> 12,000 VNĐ). */
-    /** Tự động định dạng số tiền VNĐ khi nhập, hỗ trợ phần thập phân (ví dụ: 1200.12 -> 1,200.12 VNĐ). */
+    /**
+     * Tự động định dạng số tiền VNĐ khi nhập, hỗ trợ phần thập phân (ví dụ: 1200.12
+     * -> 1,200.12 VNĐ).
+     */
     private void attachVndFormatter(TextField field) {
-        final boolean[] updating = {false};
+        final boolean[] updating = { false };
         field.textProperty().addListener((obs, oldText, newText) -> {
             if (updating[0] || newText == null) {
                 return;
@@ -986,7 +1008,8 @@ public class AuctionListController implements AutoCloseable {
             updating[0] = true;
             try {
                 String working = newText;
-                // Nếu người dùng bấm Backspace xóa vào phần đuôi " VNĐ" thì xóa luôn ký tự số/dấu chấm cuối
+                // Nếu người dùng bấm Backspace xóa vào phần đuôi " VNĐ" thì xóa luôn ký tự
+                // số/dấu chấm cuối
                 if (oldText != null && oldText.endsWith(" VNĐ")
                         && working.length() < oldText.length()
                         && working.replaceAll("[^0-9.]", "").equals(oldText.replaceAll("[^0-9.]", ""))) {

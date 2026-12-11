@@ -583,5 +583,770 @@
     "imagePath": "/com/auction/client/images/catalog/p250-asiimov.png",
     "sourceUrl": "https://csgoskins.gg/items/p250-asiimov",
     "imageUrl": "https://cdn.csgoskins.gg/public/uih/items/aHR0cHM6Ly9jZG4uY3Nnb3NraW5zLmdnL3B1YmxpYy9pbWFnZXMvYnVja2V0cy9lY29uL2RlZmF1bHRfZ2VuZXJhdGVkL3dlYXBvbl9wMjUwX2N1X3AyNTBfYXNpaW1vdl9saWdodC4zYTU1ZDZmNDY4Yzg2NjA1OTYzY2Y4OThlMmQwYTk2MTdhNGZlZTBkLnBuZw--/auto/auto/85/notrim/a62d31c51e4370fba715390b7107ce1d.png"
+  },
+  {
+    "id": "ak-47-neon-rider",
+    "name": "AK-47 | Neon Rider",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-neon-rider.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-neon-rider",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_ak47_cu_ak_neon_rider_light.6e39e7691afa6fcece42f7facbe9747485154ae6.png"
+  },
+  {
+    "id": "awp-wildfire",
+    "name": "AWP | Wildfire",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-wildfire.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-wildfire",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_awp_cu_awp_wildfire_light.ee25d04ca55440ad87a60f71143b9441d0bfaf79.png"
+  },
+  {
+    "id": "awp-gungnir",
+    "name": "AWP | Gungnir",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-gungnir.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-gungnir",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_awp_gs_awp_gungnir_light.da53c75bdb67931e9cd1bdb20f9d9a2de6456144.png"
+  },
+  {
+    "id": "m4a4-the-emperor",
+    "name": "M4A4 | The Emperor",
+    "group": "Rifles",
+    "weapon": "M4A4",
+    "imagePath": "/com/auction/client/images/catalog/m4a4-the-emperor.png",
+    "sourceUrl": "https://csgoskins.gg/items/m4a4-the-emperor",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_m4a1_gs_m4a4_emperor_light.f213fc5a0edb4ecbc98ee3b31dc41190d230dfbf.png"
+  },
+  {
+    "id": "m4a4-howl",
+    "name": "M4A4 | Howl",
+    "group": "Rifles",
+    "weapon": "M4A4",
+    "imagePath": "/com/auction/client/images/catalog/m4a4-howl.png",
+    "sourceUrl": "https://csgoskins.gg/items/m4a4-howl",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_m4a1_cu_m4a1_howling_light.bb19420be3733046e0ce07f83e3daf334aef79d3.png"
+  },
+  {
+    "id": "desert-eagle-blaze",
+    "name": "Desert Eagle | Blaze",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-blaze.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-blaze",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_deagle_aa_flames_light.cfbd0c9b4a03359cfff7bd75b9f4521044185ef0.png"
+  },
+  {
+    "id": "glock-18-vogue",
+    "name": "Glock-18 | Vogue",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-vogue.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-vogue",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_glock_cu_glock_eyecontact_light.cc7f0d1dc95d2959bf5a21ee0befa36048930e10.png"
+  },
+  {
+    "id": "usp-s-orion",
+    "name": "USP-S | Orion",
+    "group": "Pistols",
+    "weapon": "USP-S",
+    "imagePath": "/com/auction/client/images/catalog/usp-s-orion.png",
+    "sourceUrl": "https://csgoskins.gg/items/usp-s-orion",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_usp_silencer_cu_usp_spitfire_light.5c0d2989002af6e77fa5298e1611c3f9e9035560.png"
+  },
+  {
+    "id": "karambit-doppler",
+    "name": "★ Karambit | Doppler",
+    "group": "Knives",
+    "weapon": "Karambit",
+    "imagePath": "/com/auction/client/images/catalog/karambit-doppler.png",
+    "sourceUrl": "https://csgoskins.gg/items/karambit-doppler",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_knife_karambit_am_doppler_phase1_light.4bc3090c4bf21ae7e971cc47ee84720f57c3e92e.png"
+  },
+  {
+    "id": "butterfly-knife-crimson-web",
+    "name": "★ Butterfly Knife | Crimson Web",
+    "group": "Knives",
+    "weapon": "Butterfly Knife",
+    "imagePath": "/com/auction/client/images/catalog/butterfly-knife-crimson-web.png",
+    "sourceUrl": "https://csgoskins.gg/items/butterfly-knife-crimson-web",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_knife_butterfly_hy_webs_light.2484be0555b6f53493eaf4a5a6a226d2cfb6e50a.png"
+  },
+  {
+    "id": "driver-gloves-imperial-plaid",
+    "name": "★ Driver Gloves | Imperial Plaid",
+    "group": "Gloves",
+    "weapon": "Driver Gloves",
+    "imagePath": "/com/auction/client/images/catalog/driver-gloves-imperial-plaid.png",
+    "sourceUrl": "https://csgoskins.gg/items/driver-gloves-imperial-plaid",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/slick_gloves_slick_plaid_purple_light.54132d96820aae444607403d260a9db7732fbbc6.png"
+  },
+  {
+    "id": "m9-bayonet-doppler",
+    "name": "★ M9 Bayonet | Doppler",
+    "group": "Knives",
+    "weapon": "M9 Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/m9-bayonet-doppler.png",
+    "sourceUrl": "https://csgoskins.gg/items/m9-bayonet-doppler",
+    "imageUrl": "https://cdn.csgoskins.gg/public/images/buckets/econ/default_generated/weapon_knife_m9_bayonet_am_doppler_phase1_light.3fdfc2c3c271842bc508dc57a8c324b49c12340e.png"
+  },
+  {
+    "id": "bayonet-autotronic",
+    "name": "★ Bayonet | Autotronic",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-autotronic.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-autotronic",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PW9V6ZsOf-dC3OvwPtiv_V7QCe6liIrujqNjsGodirBZlckD5B1FLMDtka7m9DuZL7i4ADf39lNxSqqjXgc5ihstrkAT-N7rfe3-Xhk"
+  },
+  {
+    "id": "bayonet-black-laminate",
+    "name": "★ Bayonet | Black Laminate",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-black-laminate.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-black-laminate",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PG7V6ZsOf-dC3Ov0vp5vuR-Tjq7qhEutDWR1Nr6IHuXOgMkWcQiQ7YK5hG7wYfgYuOx5gSN2YNCyHn-2Cof5i5isL0cEf1yJefVwLI"
+  },
+  {
+    "id": "bayonet-blue-steel",
+    "name": "★ Bayonet | Blue Steel",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-blue-steel.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-blue-steel",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PO_V6ZhNfWXMWyeyOhzj-1gSCGn20xx52jVytiqcyrDagApCZJ2ELQDsRjpk9yzNuvj5gDX2Y1HySSv3XxXrnE8v6Gjpt8"
+  },
+  {
+    "id": "bayonet-boreal-forest",
+    "name": "★ Bayonet | Boreal Forest",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-boreal-forest.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-boreal-forest",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0Pq3V6JiMvWAGliSzvxzse1WRCe6kxgYvzSCkpu3JCrCbVIiCZVwQrJb4RPpkYW2Mr6z5gDYio1GyS743SxI6ChuseYGBb1lpPPmMgYZZg"
+  },
+  {
+    "id": "bayonet-bright-water",
+    "name": "★ Bayonet | Bright Water",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-bright-water.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-bright-water",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0Pq3V6tuJfGdMWyeyOhzj-1gSCGn20hz5DuAyIquJXmWaAMoW5QmE7YI4UG5xNOxN-3m4AHb3tlDmyiojHlXrnE80X-NDyA"
+  },
+  {
+    "id": "bayonet-case-hardened",
+    "name": "★ Bayonet | Case Hardened",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-case-hardened.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-case-hardened",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PO_V6tkLPWXMWyeyOhzj-1gSCGn2xh14jyHwt36cnnCPQInWZN0EeYLsBi4xoDkYuO34wPeg91EyX2vjStXrnE8OhzNGs4"
+  },
+  {
+    "id": "bayonet-crimson-web",
+    "name": "★ Bayonet | Crimson Web",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-crimson-web.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-crimson-web",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0Pq3V7NoIuOsBWmZx-tJvOhuRz39zUsj6miGyYv9d3rCaQRyWZN5QO9ZskOwmtHkMevr7wzbg4JNn3-oiTQJsHgA11KPDg"
+  },
+  {
+    "id": "bayonet-damascus-steel",
+    "name": "★ Bayonet | Damascus Steel",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-damascus-steel.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-damascus-steel",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PO_V6BsLfGADXKD_uJ_t-l9ASu2zE904DnQyY34JSrGPQAmDsdxQ7MKsRK7k9CxNLnnswDY2tpNmCzgznQe52NAd0k"
+  },
+  {
+    "id": "bayonet-doppler",
+    "name": "★ Bayonet | Doppler",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-doppler.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-doppler",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0POjV6ZhIfOYHmKR0-JJveB7TSW2nAcitwKJk4jxNWWVZ1AmDJIlQuZcu0btx9e0Y-205gOL3dhGzS333CpBvHxi6ucEBfcg5OSJ2MqXuBCE"
+  },
+  {
+    "id": "bayonet-fade",
+    "name": "★ Bayonet | Fade",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-fade.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-fade",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0POvV6JsJPWsAm6Xyfo45-BrHniwzUh24jjVm4qgInnCOA4mDscmEeVcsBXtkN22P-yx5waNg5UFk3tAoG85FQ"
+  },
+  {
+    "id": "bayonet-forest-ddpat",
+    "name": "★ Bayonet | Forest DDPAT",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-forest-ddpat.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-forest-ddpat",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0Pq3V6BpMPGHMWyeyOhzj-1gSCGn2xx36m-Gno7_dirCbVIoApElFO8I4UK8xt3jYr6wtlTc2I8Rn3n7iylXrnE8jeOzGzo"
+  },
+  {
+    "id": "bayonet-freehand",
+    "name": "★ Bayonet | Freehand",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-freehand.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-freehand",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0POjV6lsMvuWCliF0dF6ueZhW2e1zUh36zuEnteqeSqTOlUnXMYhFOcDuxfpkIblM-zj4gSLi45EniSqkGoXuTHKXCgo"
+  },
+  {
+    "id": "bayonet-gamma-doppler",
+    "name": "★ Bayonet | Gamma Doppler",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-gamma-doppler.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-gamma-doppler",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I56KU0Zwwo4NUX4oFJZEHLbXH5ApeO4YmlhxYQknCRvCo04DEVlxkKgpotLu8JAllx8zJfAJH4dmklYyPqPr1Ibndk2JL7cFOhuDG_Zi73VG2qUQ_am36LNKWcwM2Ml3X_FS8wL3vhMC0vJXOn3ZkuSAl7HiOmwv3308XDHXucw"
+  },
+  {
+    "id": "bayonet-lore",
+    "name": "★ Bayonet | Lore",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-lore.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-lore",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PG7V6ZsOf-dC3OvzeFktd5lRi67gVMj5GnXzt__JH-SawdyDJF1ROcCu0K5xNOxZeqx5AOI2oNGnnn23ylJ8G81tNZRAs3w"
+  },
+  {
+    "id": "bayonet-marble-fade",
+    "name": "★ Bayonet | Marble Fade",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-marble-fade.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-marble-fade",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0POjV6lsMvKfC1iWwOpzj-1gSCGn2xhysWrTn42rdH2SawQnDccjE-ELsxa-mtTjMejr7wXZgoxFn3n2hnhXrnE8oMvxYMA"
+  },
+  {
+    "id": "bayonet-night",
+    "name": "★ Bayonet | Night",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-night.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-night",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0OGhV6pkJ_iHMWuZxuZi_rQ4Snzhxkkj4m3Tm4uqcS2fagNxDZJ0QOMNuha6kIfhYumx4gDeidlbjXKpXW1AuvM"
+  },
+  {
+    "id": "bayonet-rust-coat",
+    "name": "★ Bayonet | Rust Coat",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-rust-coat.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-rust-coat",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0PO_V7d5JfWfMWyeyOhzj-xsSyCmmFN0tWzXntuhJHyROw8jWMAhQeFf4ELrlYC1Me_r4QCN3d1HyX38hn8b8G81tKs8v05y"
+  },
+  {
+    "id": "bayonet-safari-mesh",
+    "name": "★ Bayonet | Safari Mesh",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-safari-mesh.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-safari-mesh",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0OG-V6loM_isGmae_uJ_t-l9AXnqkUwj62-DzIqsIC6WbVciA8QiQbIIsBC-xNG2Yuy0tQ2Pio9HxC7gznQewV0_CpM"
+  },
+  {
+    "id": "bayonet-scorched",
+    "name": "★ Bayonet | Scorched",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-scorched.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-scorched",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0OG-V6BsMOCfC1icyOl-pK86HS_gwEx3sT_Ryon7c3ySO1UkCpt3Q7EL4BGxwd3lNeq24QTYiI1H02yg2fqRNo8T"
+  },
+  {
+    "id": "bloodhound-gloves-bronzed",
+    "name": "★ Bloodhound Gloves | Bronzed",
+    "group": "Gloves",
+    "weapon": "Bloodhound Gloves",
+    "imagePath": "/com/auction/client/images/catalog/bloodhound-gloves-bronzed.png",
+    "sourceUrl": "https://csgoskins.gg/items/bloodhound-gloves-bronzed",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnJrv8iZT4OegbJtqLP-FC3Svw-J5v-VhQDy9kSIqtimEloPwIhTLN1F4Tox2Q7UJ4RLrltDkMuyz4ASIg4kUxCr5jy8fvC46sLtWWaojqKze2giTL_Rjtvi23tdj"
+  },
+  {
+    "id": "bloodhound-gloves-charred",
+    "name": "★ Bloodhound Gloves | Charred",
+    "group": "Gloves",
+    "weapon": "Bloodhound Gloves",
+    "imagePath": "/com/auction/client/images/catalog/bloodhound-gloves-charred.png",
+    "sourceUrl": "https://csgoskins.gg/items/bloodhound-gloves-charred",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnJrv8iZT4OegbJtqLP-FC3Svw-J5v-VhQDy9kSIlvzyGkbDqKCfRO0RPVssnHaMUsES-k9HjNrixsgbd3YIRni7-inlO5i5t6-pRAqIs_aOFjg_JZbU5sI5Deqh-Veq-pA"
+  },
+  {
+    "id": "bloodhound-gloves-guerrilla",
+    "name": "★ Bloodhound Gloves | Guerrilla",
+    "group": "Gloves",
+    "weapon": "Bloodhound Gloves",
+    "imagePath": "/com/auction/client/images/catalog/bloodhound-gloves-guerrilla.png",
+    "sourceUrl": "https://csgoskins.gg/items/bloodhound-gloves-guerrilla",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnJrv8iZT4OegbJtqLP-FC3Svw-J5v-VhQDy9kSIgpjiXiIb1LSr4Ml93UtZuR7QKthCwl4fkNuqw4lPXgosRzi78inwdvyk45e5UUqQkq_aDi1rEZap9v8fy7GQdug"
+  },
+  {
+    "id": "bloodhound-gloves-snakebite",
+    "name": "★ Bloodhound Gloves | Snakebite",
+    "group": "Gloves",
+    "weapon": "Bloodhound Gloves",
+    "imagePath": "/com/auction/client/images/catalog/bloodhound-gloves-snakebite.png",
+    "sourceUrl": "https://csgoskins.gg/items/bloodhound-gloves-snakebite",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnJrv8iZT4OegbJtqLP-FC3Svw-J5v-VhQDy9kSI0vTyOn5zyKCX4PERxSdEfGb5d6lSmxIfuMezmtFfb39lAxCivh3hI6Chi4eYGWfAt8vXTiw_EM7Q_t5NWIeHnE0qrynbE1A"
+  },
+  {
+    "id": "broken-fang-gloves-jade",
+    "name": "★ Broken Fang Gloves | Jade",
+    "group": "Gloves",
+    "weapon": "Broken Fang Gloves",
+    "imagePath": "/com/auction/client/images/catalog/broken-fang-gloves-jade.png",
+    "sourceUrl": "https://csgoskins.gg/items/broken-fang-gloves-jade",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnITv9idV6fOgb5tqLP-FC3Svzv5zouB9Ria9xE0YvjiRm4PwIhTALFN1VP0sHLBS9g65w9exM-Pl5gaKidkRziX22yNIv306571QA6pwrKGDiluTZLxs5ZdXOr_5GlzOqAIa"
+  },
+  {
+    "id": "broken-fang-gloves-needle-point",
+    "name": "★ Broken Fang Gloves | Needle Point",
+    "group": "Gloves",
+    "weapon": "Broken Fang Gloves",
+    "imagePath": "/com/auction/client/images/catalog/broken-fang-gloves-needle-point.png",
+    "sourceUrl": "https://csgoskins.gg/items/broken-fang-gloves-needle-point",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnITv9idV6fOgb5tqLP-FC3Svzv5zouB9Ria9xE0YtTGKiI71HifOOV5kFJQlQbUL4RHukofjY-227wDaidpHnCqs3H5K6So95ekLVKck__bW3Q_fcepqSI673wM"
+  },
+  {
+    "id": "broken-fang-gloves-unhinged",
+    "name": "★ Broken Fang Gloves | Unhinged",
+    "group": "Gloves",
+    "weapon": "Broken Fang Gloves",
+    "imagePath": "/com/auction/client/images/catalog/broken-fang-gloves-unhinged.png",
+    "sourceUrl": "https://csgoskins.gg/items/broken-fang-gloves-unhinged",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnITv9idV6fOgb5tqLP-FC3Svzv5zouB9Ria9xE0YoDOEkYrqKiLJAVR8W8ErKrtT5Uj8jNfuN-2wtgeNioNDxS7_jS4av31j5L4CVqV0rvLTigzCNeE5tZkCJqm5DUPZGadTirc"
+  },
+  {
+    "id": "broken-fang-gloves-yellow-banded",
+    "name": "★ Broken Fang Gloves | Yellow-banded",
+    "group": "Gloves",
+    "weapon": "Broken Fang Gloves",
+    "imagePath": "/com/auction/client/images/catalog/broken-fang-gloves-yellow-banded.png",
+    "sourceUrl": "https://csgoskins.gg/items/broken-fang-gloves-yellow-banded",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Tg_13jRBnOnITv9idV6fOgb5tqLP-FC3Svzv5zouB9Ria9xE0YozKMiYD3Hi3VMVFPWM4hFrxl-0XkzougWLa7sF2alYpAyX__iClA5ntstuoEUqUirKeG2w3IYrZo4JRSLa2vRRvdWhwJsa98BNe077TKBCc"
+  },
+  {
+    "id": "ak-47-aphrodite",
+    "name": "AK-47 | Aphrodite",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-aphrodite.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-aphrodite",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiVI7PqRaa9SJPqaB2mvzedxuPUnGCi3wktzt2rRn92pdXuXbA4iDcdxQOIMsBK4k9S2Zeiw4lTdjdhNyTK-0H1wmrL4zA"
+  },
+  {
+    "id": "ak-47-aquamarine-revenge",
+    "name": "AK-47 | Aquamarine Revenge",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-aquamarine-revenge.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-aquamarine-revenge",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlPPNSI_-GHGaXxNF3vPVWQyC0nQlp4WvVzturJ3qVb1B1DMd3Q7EO5xW_l9O2ZOLg5gyP2N9BxST_jXwY7TErvbj-FmM1dA"
+  },
+  {
+    "id": "ak-47-asiimov",
+    "name": "AK-47 | Asiimov",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-asiimov.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-asiimov",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlPPNSIeOaB2qf19F6ueZhW2e2wEt-t2jcytf6dymSO1JxA5oiRecLsRa5kIfkYr-241aLgotHz3-rkGoXuUp8oX57"
+  },
+  {
+    "id": "ak-47-autoexec",
+    "name": "AK-47 | AUTOEXEC",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-autoexec.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-autoexec",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiNQu6WRabF5L_WLC2Svwu97v95lRi67gVN16mzSwtigdn2QPAElXpskQOQIthC8xIXiM-7k4gHfgoMWySyo2y4b8G81tI8PUinm"
+  },
+  {
+    "id": "ak-47-consequence-of-the-jinn",
+    "name": "AK-47 | Consequence of the Jinn",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-consequence-of-the-jinn.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-consequence-of-the-jinn",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiNQu6WRYq1jLs-QAWmDxP9jte9qSha_nBovp3OHm9v6IHuTOgYiA5ZzE-Bb40O6loK2MeLnswff2ogRyS732ywduyc4_a9cBtOamUv2"
+  },
+  {
+    "id": "ak-47-head-shot",
+    "name": "AK-47 | Head Shot",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-head-shot.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-head-shot",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlV6xoIfSsHW-f1dF-v-1mcCW6khUz_TzRnNigd3-SOg4lAsF1QOQN4xS4wdHnMu-0swaMjIxExSSoiyof6ih1o7FVGHIdVhw"
+  },
+  {
+    "id": "ak-47-jaguar",
+    "name": "AK-47 | Jaguar",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-jaguar.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-jaguar",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0OKvZrBlJeKsD2zEltF6ueZhW2fhzUwi4WuBzNv6dCiWPVUgApV0TLIM40SwxNLuN-Pl71fdjogXmy79kGoXuYeqaPqj"
+  },
+  {
+    "id": "ak-47-leet-museo",
+    "name": "AK-47 | Leet Museo",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-leet-museo.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-leet-museo",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiVI0POlPPNSIfKAGnWRwvpJvOhuRz39xEly6jmHmdiqeS6UawMmCsBzFrRb4BLtx9DgPr635A3Xj45GySj5jzQJsHjwtGRbjQ"
+  },
+  {
+    "id": "ak-47-legion-of-anubis",
+    "name": "AK-47 | Legion of Anubis",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-legion-of-anubis.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-legion-of-anubis",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlPPNSIf6GDG6D_uJ_t-l9AX_nzBhw4TvWwo6udC2QbgZyWcN2RuMP4xHrlYDnYezm7geP3d5FyH3gznQeY_Oe4QY"
+  },
+  {
+    "id": "ak-47-neon-revolution",
+    "name": "AK-47 | Neon Revolution",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-neon-revolution.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-neon-revolution",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlPPNSIf6SHGSY2NF6ueZhW2e3w0524mjQzomreXqVbAAhWJF3RuZfuxC5x920Yurh7gONjY0RxHr4kGoXuT5bpI-V"
+  },
+  {
+    "id": "ak-47-nightwish",
+    "name": "AK-47 | Nightwish",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-nightwish.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-nightwish",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlPPNSLvmUBnOHyP1-j-1gSCGn20glt2nXnt78cnKUbwN2XJp2R-ZbuxHqlNXlMLiw5AHc3toWnCur23hXrnE8p0T2bx4"
+  },
+  {
+    "id": "ak-47-the-empress",
+    "name": "AK-47 | The Empress",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-the-empress.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-the-empress",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiVI0POlPPNSJf2DHGKD0tF6ueZhW2exxEt152rWzI7_Ii-Ubw90DMB0Ee4C5xOwx9GxZbjk71PXgogWn36tkGoXudZeYvlo"
+  },
+  {
+    "id": "ak-47-the-oligarch",
+    "name": "AK-47 | The Oligarch",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-the-oligarch.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-the-oligarch",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiNQu6WReLFrJvWBMWSF0vp5vd5lRi67gVNz4Tvdn4qoJC3Ba1V1WcdxTbFcsEbpxoHhNunnsVPYitlFm3392C4f8G81tEVBuxrI"
+  },
+  {
+    "id": "ak-47-wasteland-rebel",
+    "name": "AK-47 | Wasteland Rebel",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-wasteland-rebel.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-wasteland-rebel",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0Oa8YaZ4NPWsD2zEltF6ueZhW2fgkEh35m3cmIusIn6TbwMpWJJxReMKtBHsw4HhM7nh4gTc3YJCxXr2kGoXudZyw1tq"
+  },
+  {
+    "id": "ak-47-x-ray",
+    "name": "AK-47 | X-Ray",
+    "group": "Rifles",
+    "weapon": "AK-47",
+    "imagePath": "/com/auction/client/images/catalog/ak-47-x-ray.png",
+    "sourceUrl": "https://csgoskins.gg/items/ak-47-x-ray",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwlcK3wiFO0POlV7x_IemsAm6Xyfo44OQ_Tn3il08k4GzVyo2qeSnDaQAlXpF1RuZZsUO4kNLjNO2w51HWjJUFk3tTkVsnkA"
+  },
+  {
+    "id": "aug-akihabara-accept",
+    "name": "AUG | Akihabara Accept",
+    "group": "Rifles",
+    "weapon": "AUG",
+    "imagePath": "/com/auction/client/images/catalog/aug-akihabara-accept.png",
+    "sourceUrl": "https://csgoskins.gg/items/aug-akihabara-accept",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwi5Hf_jdk7vynZaFSIeWUMWuZxuZi_rZvSXDgzUV_tWWAydyqI3mQbVMiWJolTLQOtBS4w4a1MuznsVHa3YlbjXKpUc8HttI"
+  },
+  {
+    "id": "aug-chameleon",
+    "name": "AUG | Chameleon",
+    "group": "Rifles",
+    "weapon": "AUG",
+    "imagePath": "/com/auction/client/images/catalog/aug-chameleon.png",
+    "sourceUrl": "https://csgoskins.gg/items/aug-chameleon",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwi5Hf_jdk7uepV6dlIf2WAmKfz-9_ouRWQyC0nQlpt23VztercCjGbg90C8RyQOcMs0G5x93uZLm37wbe2owTz3j9iShI6TErvbi7ZmzWCw"
+  },
+  {
+    "id": "awp-chromatic-aberration",
+    "name": "AWP | Chromatic Aberration",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-chromatic-aberration.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-chromatic-aberration",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_jdk7uW-V6dlMv-eD1iAyOB9j-1gSCGn2x50tT_Tm9f4cXORPA4oWJckFOMLtha_x9e1Nu-35QfbjYtHyiythitXrnE8ylr09zg"
+  },
+  {
+    "id": "awp-chrome-cannon",
+    "name": "AWP | Chrome Cannon",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-chrome-cannon.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-chrome-cannon",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_DVL0OarZbRoMvWXMWuZxuZi_uM6SXngxR5-smTXw4ugIi6RbVcpXsN1ELUDtxPrktOyNL7h4g2P2tpbjXKpKIbjbD4"
+  },
+  {
+    "id": "awp-cmyk",
+    "name": "AWP | CMYK",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-cmyk.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-cmyk",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf-jFk5vyqbbRoLvSWMWaH0dF6ueZhW2e1zElxtmzQmIv8J3qQalRzW5t0RrYOsBCwlte2Mbmw5AbXiYlAnnn4kGoXuYBQOb0Q"
+  },
+  {
+    "id": "awp-containment-breach",
+    "name": "AWP | Containment Breach",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-containment-breach.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-containment-breach",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_jdk7uW-V7JkMuWAMWuZxuZi_rQ6SXq1xURysj_Vw4uhJHOVPQ8oCZt4QrRbtRi6ldPlPu_g4FHaiYNbjXKpcPI_17A"
+  },
+  {
+    "id": "awp-fade",
+    "name": "AWP | Fade",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-fade.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-fade",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_CNk7uW-V6JsJPWsAm6Xyfo45-c5GXDnwB534DuEwtuoIHOfaAYiAsYjF-QItUaxmoC0MO_h5ALcjJUFk3sEzfdk4w"
+  },
+  {
+    "id": "awp-hyper-beast",
+    "name": "AWP | Hyper Beast",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-hyper-beast.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-hyper-beast",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_jdk7uW-V6x0MPWBMWWVwP1ij-1gSCGn20pxtm_WzNuoeHKeaFAnCZUiTe5bt0HqxofmZOrm5Q2IjoMQzS_5iShXrnE8NzWs__c"
+  },
+  {
+    "id": "awp-lightning-strike",
+    "name": "AWP | Lightning Strike",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-lightning-strike.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-lightning-strike",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_C9k4_upYLBjKf6UMWaH0dF6ueZhW2frwU1_sW2EmNyvc32RZwMpCpcjQ-EJ4xbtmt3gYezk4wzb3tpAy3mrkGoXubsGIfVN"
+  },
+  {
+    "id": "awp-longdog",
+    "name": "AWP | LongDog",
+    "group": "Rifles",
+    "weapon": "AWP",
+    "imagePath": "/com/auction/client/images/catalog/awp-longdog.png",
+    "sourceUrl": "https://csgoskins.gg/items/awp-longdog",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLwiYbf_DVL0P6hZqNpL_esAm6Xyfo44rNtFi_kxhx-4WvWnImoJ3mTblJzDJFzR-QP4EK4m9XjZbvk7lCLiZUFk3u2JoT1UA"
+  },
+  {
+    "id": "cz75-auto-victoria",
+    "name": "CZ75-Auto | Victoria",
+    "group": "Pistols",
+    "weapon": "CZ75-Auto",
+    "imagePath": "/com/auction/client/images/catalog/cz75-auto-victoria.png",
+    "sourceUrl": "https://csgoskins.gg/items/cz75-auto-victoria",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLyhMG1_B1a_s2rfKdlJfSsDX3HlNF6ueZhW2fkk04i5WrXmY2sc3qfPFAlWZd3EOdY4Bi6loCxPu7h51fZjNlGzST5kGoXuTXAF0gA"
+  },
+  {
+    "id": "desert-eagle-code-red",
+    "name": "Desert Eagle | Code Red",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-code-red.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-code-red",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk6OGRbKFsJ_yWMWaXxvxzo_JmXRa_nBovp3PRmNj4c3mTb1RxC5cjF-EItRnrlNzkYrnk5gaI3Y0UmyX52H9K7ixs_a9cBsGEcOCn"
+  },
+  {
+    "id": "desert-eagle-golden-koi",
+    "name": "Desert Eagle | Golden Koi",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-golden-koi.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-golden-koi",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk7v-Re6dsLPWAMWWCwPh5j-1gSCGn20om6jyGw9qgJHmQaAcgC8MmR7IMthm5m4W2M7zj7wOIj4pGn32o23hXrnE8VHBG1O4"
+  },
+  {
+    "id": "desert-eagle-ocean-drive",
+    "name": "Desert Eagle | Ocean Drive",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-ocean-drive.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-ocean-drive",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk7OeRbKFsJ_yWMWyZ1e1-j-1gSCGn2x5-sG7Wzdyvc3OSbgcnXpR5FO9bukTtm9WzMePhswaN2N5CmCj_jyhXrnE8ibjhEyc"
+  },
+  {
+    "id": "five-seven-angry-mob",
+    "name": "Five-SeveN | Angry Mob",
+    "group": "Pistols",
+    "weapon": "Five-SeveN",
+    "imagePath": "/com/auction/client/images/catalog/five-seven-angry-mob.png",
+    "sourceUrl": "https://csgoskins.gg/items/five-seven-angry-mob",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL3l4Dl7idN6vyRa7FSJvmFC1iDxPhzvt5oQS6hjCIrujqNjsH_cy2RagUjA8BwR-de5hjskNflNrnqsgaLiYgRyyythitM7Hw-sekKT-N7rXEld5dH"
+  },
+  {
+    "id": "five-seven-hyper-beast",
+    "name": "Five-SeveN | Hyper Beast",
+    "group": "Pistols",
+    "weapon": "Five-SeveN",
+    "imagePath": "/com/auction/client/images/catalog/five-seven-hyper-beast.png",
+    "sourceUrl": "https://csgoskins.gg/items/five-seven-hyper-beast",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL3l4Dl7idN6vyRa7FSJvmFC3SV1-t4j-lwXyyhlxgmoCm6lob-KT-JO1QgWZVyELEPu0W4l9KzYbzn5Fbf3YkTzn_8hihIvXxtsOoFUKYirLqX0V_f6-eqCw"
+  },
+  {
+    "id": "glock-18-bullet-queen",
+    "name": "Glock-18 | Bullet Queen",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-bullet-queen.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-bullet-queen",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL2kpnj9h1Y-s2pZKtuK6HLMXCR0-N3ueVsQRa_nBovp3PQydf4dXuSalUgCJZwRrILthi9kYDlMe_m4g2Ij90Um3moiXkc6SZj_a9cBgLxwlYC"
+  },
+  {
+    "id": "glock-18-gamma-doppler",
+    "name": "Glock-18 | Gamma Doppler",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-gamma-doppler.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-gamma-doppler",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL2kpnj9h1a4s2rZaF_IfyXMWqR0-x6tehzSi2MkhEosDa6lob-KT-JPwZzA5J4F-8Mt0a-ktTvNeyws1PfjIsQyiX9h3gYvSpr5bwFWash-7qX0V9IgS2WPw"
+  },
+  {
+    "id": "glock-18-gold-toof",
+    "name": "Glock-18 | Gold Toof",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-gold-toof.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-gold-toof",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL2kpnj9h1c4_2tY5tuKP-eHmKC_uJ_t-l9ASvik00m5TmEzd-geSiQPARxX5IiTLIMtBW4l9zmNuPr4VbbjItHxC_gznQeqLQCTjk"
+  },
+  {
+    "id": "glock-18-neo-noir",
+    "name": "Glock-18 | Neo-Noir",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-neo-noir.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-neo-noir",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL2kpnj9h1Y-s2pZKtuK8-dAW6C_uJ_t-l9AXznwh9zsjjSn9j9dH-eb1V0CsF3QrNZ4xW8ltPlM-7h4QbYit5NzyzgznQecekkTuo"
+  },
+  {
+    "id": "glock-18-wasteland-rebel",
+    "name": "Glock-18 | Wasteland Rebel",
+    "group": "Pistols",
+    "weapon": "Glock-18",
+    "imagePath": "/com/auction/client/images/catalog/glock-18-wasteland-rebel.png",
+    "sourceUrl": "https://csgoskins.gg/items/glock-18-wasteland-rebel",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL2kpnj9h1Y-s2pZKtuK8-ED3SExOJ3vuVWXSyxkBEYvzSCkpu3Iy7GPFUnC5t3EO4I4Bm6w4DmNu3k4lCN3YNNniz23HsY6Xxv5rwCU71lpPMpvj9PCw"
+  },
+  {
+    "id": "p2000-fire-elemental",
+    "name": "P2000 | Fire Elemental",
+    "group": "Pistols",
+    "weapon": "P2000",
+    "imagePath": "/com/auction/client/images/catalog/p2000-fire-elemental.png",
+    "sourceUrl": "https://csgoskins.gg/items/p2000-fire-elemental",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL5lYayrXIL0PG7V7Q_cKDDMWGZ0-tJte1sQiy9gRwrjDGMnYftb3-RZldxWJVyF-QLsUG5mofnML_qtg3cjd4TyCr4jXsf63lr4-5TVvA7uvqA-y0nTh8"
+  },
+  {
+    "id": "r8-revolver-fade",
+    "name": "R8 Revolver | Fade",
+    "group": "Pistols",
+    "weapon": "R8 Revolver",
+    "imagePath": "/com/auction/client/images/catalog/r8-revolver-fade.png",
+    "sourceUrl": "https://csgoskins.gg/items/r8-revolver-fade",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLjm4Dv8TRe_c2vaZtrIfSWMXWV1-F6puR7cCW6khUz_W2EnIuheSiVZgIgX8F3Ee9YthLuw9LjMePqswCL34kQzHj6iypPu351o7FV6jjqgC8"
+  },
+  {
+    "id": "usp-s-neo-noir",
+    "name": "USP-S | Neo-Noir",
+    "group": "Pistols",
+    "weapon": "USP-S",
+    "imagePath": "/com/auction/client/images/catalog/usp-s-neo-noir.png",
+    "sourceUrl": "https://csgoskins.gg/items/usp-s-neo-noir",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLkjYbf7itX6vytbbZSI-WsG3SA0tF4v-h7cCW6khUz_WXdmd-vI3uRPwEkApR4QuBcu0Xrk4biYr_mtQXdidlCz3r63Ska7Hx1o7FVWuokIcU"
+  },
+  {
+    "id": "cz75-auto-the-fuschia-is-now",
+    "name": "CZ75-Auto | The Fuschia Is Now",
+    "group": "Pistols",
+    "weapon": "CZ75-Auto",
+    "imagePath": "/com/auction/client/images/catalog/cz75-auto-the-fuschia-is-now.png",
+    "sourceUrl": "https://csgoskins.gg/items/cz75-auto-the-fuschia-is-now",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLyhMG1_B1a4s2ofbduKPmSMWuZxuZi_uM-Sn_hlhgi4D_RnImrJC3COFIoApB3FLUP4RS9mtSzYu_r7wHZjopbjXKpFZZFzGk"
+  },
+  {
+    "id": "cz75-auto-xiangliu",
+    "name": "CZ75-Auto | Xiangliu",
+    "group": "Pistols",
+    "weapon": "CZ75-Auto",
+    "imagePath": "/com/auction/client/images/catalog/cz75-auto-xiangliu.png",
+    "sourceUrl": "https://csgoskins.gg/items/cz75-auto-xiangliu",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLyhMG1_B1c_M2tcpt-LvGYC3Sv0ftkoO1scCW6khUz_WTcw9r7JH7BOgApApojQuBb5kO5lNO1ZO_h4VaM2o5Gm36s3HgbvH51o7FVgkdxNDg"
+  },
+  {
+    "id": "cz75-auto-yellow-jacket",
+    "name": "CZ75-Auto | Yellow Jacket",
+    "group": "Pistols",
+    "weapon": "CZ75-Auto",
+    "imagePath": "/com/auction/client/images/catalog/cz75-auto-yellow-jacket.png",
+    "sourceUrl": "https://csgoskins.gg/items/cz75-auto-yellow-jacket",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLyhMG1_B1Y-s2tcvM4Ic-QBmaD1edstfNWQyC0nQlptjjRn9z8cHjBbgB2WccmFOAPukbux9zlP77nsQXf3YxFzSX9iy9AvDErvbgg0Q8tFg"
+  },
+  {
+    "id": "desert-eagle-cobalt-disruption",
+    "name": "Desert Eagle | Cobalt Disruption",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-cobalt-disruption.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-cobalt-disruption",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk7v-RbKB9IeSXC2mDxNFmteBqQCq4qhEutDWR1I36c3OVbFQjDcRwR7EO4EW-x4HvMumzswfWjd8XnCn2iShM53s5t-0cEf1ycu8KccY"
+  },
+  {
+    "id": "desert-eagle-conspiracy",
+    "name": "Desert Eagle | Conspiracy",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-conspiracy.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-conspiracy",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk7OeRbKFsJ_yWMWaF0-tjo95lRi67gVMk4WTSm9moI3-QPVBxDJByQOJe40O6k4fnM-zgsQXci4gUyH3_3CMa8G81tJHuULJI"
+  },
+  {
+    "id": "desert-eagle-eastern-enigma",
+    "name": "Desert Eagle | Eastern Enigma",
+    "group": "Pistols",
+    "weapon": "Desert Eagle",
+    "imagePath": "/com/auction/client/images/catalog/desert-eagle-eastern-enigma.png",
+    "sourceUrl": "https://csgoskins.gg/items/desert-eagle-eastern-enigma",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyL1m5fn8Sdk6_evb6hoH_WSHXOV0-BJte9gSCSyqh8rpji6lob-KT-JawckWMNwRLIJu0SxltfkPuvgtVfXioNFySv92ipL6S8_sukFWaIl_bqX0V8Czprh4w"
+  },
+  {
+    "id": "bayonet-slaughter",
+    "name": "★ Bayonet | Slaughter",
+    "group": "Knives",
+    "weapon": "Bayonet",
+    "imagePath": "/com/auction/client/images/catalog/bayonet-slaughter.png",
+    "sourceUrl": "https://csgoskins.gg/items/bayonet-slaughter",
+    "imageUrl": "https://community.akamai.steamstatic.com/economy/image/i0CoZ81Ui0m-9KwlBY1L_18myuGuq1wfhWSaZgMttyVfPaERSR0Wqmu7LAocGIGz3UqlXOLrxM-vMGmW8VNxu5Dx60noTyLzn4_v8ydP0POjV75oIuKSMWuZxuZi_uU7HyjhwUh-tm_Xydmuc3nGbwN2ApAmQeNfsUXtktOzYuLm5FPajN9bjXKpLQ8HVlE"
   }
 ]

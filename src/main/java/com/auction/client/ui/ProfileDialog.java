@@ -117,9 +117,15 @@ public final class ProfileDialog {
                 displayNameCaption, displayNameField,
                 emailCaption, emailField,
                 phoneCaption, phoneField,
-                bioCaption, bioArea,
-                saveProfileBtn);
+                bioCaption, bioArea);
         infoTabContent.setPadding(new Insets(16));
+        ScrollPane infoFormScroll = new ScrollPane(infoTabContent);
+        infoFormScroll.setFitToWidth(true);
+        infoFormScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        VBox.setVgrow(infoFormScroll, Priority.ALWAYS);
+        VBox infoTabRoot = new VBox(8, infoFormScroll, saveProfileBtn);
+        infoTabRoot.setPadding(new Insets(4));
+        saveProfileBtn.setMaxWidth(Double.MAX_VALUE);
 
         VBox roleSpecificContainer = new VBox(12);
         roleSpecificContainer.setPadding(new Insets(16));
@@ -127,7 +133,7 @@ public final class ProfileDialog {
         roleSpecificScroll.setFitToWidth(true);
         roleSpecificScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
-        Tab infoTab = new Tab("Hồ sơ cá nhân", infoTabContent);
+        Tab infoTab = new Tab("Hồ sơ cá nhân", infoTabRoot);
         Tab roleSpecificTab = new Tab("Hoạt động", roleSpecificScroll);
 
         TabPane tabs = new TabPane(infoTab, roleSpecificTab);
