@@ -4,7 +4,6 @@ import com.auction.client.model.AuctionSummary;
 import com.auction.client.service.AuctionListService;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.service.AuctionManager;
 import org.junit.jupiter.api.AfterEach;
@@ -15,7 +14,6 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,9 +38,7 @@ class AuctionListServiceTest {
 
     @Test
     void readsAuctionFromRealSocketServer() throws IOException {
-        Item item = ItemFactory.createItem(ItemFactory.ItemType.ART,
-                "ITEM-CLIENT", "Tranh phố cổ", "Mô tả tiếng Việt", 2_500_000,
-                Map.of("artistName", "Họa sĩ", "hasCertificate", true));
+        Item item = new Item("ITEM-CLIENT", "AK-47 | Asiimov", "Skin CS2 · Field-Tested", 2_500_000);
         Auction auction = new Auction("AUC-CLIENT", item, "SELLER-CLIENT", 50_000,
                 LocalDateTime.now().plusHours(1), LocalDateTime.now().plusHours(2));
         manager.registerAuction(auction);
@@ -50,7 +46,7 @@ class AuctionListServiceTest {
         List<AuctionSummary> auctions = service.fetchAuctions("127.0.0.1", server.getLocalPort());
 
         assertEquals(1, auctions.size());
-        assertEquals(new AuctionSummary("AUC-CLIENT", "Tranh phố cổ", 2_500_000, "OPEN"),
+        assertEquals(new AuctionSummary("AUC-CLIENT", "AK-47 | Asiimov", 2_500_000, "OPEN"),
                 auctions.get(0));
     }
 

@@ -2,10 +2,7 @@ package com.auction.server.network.protocol;
 
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.auction.BidTransaction;
-import com.auction.server.model.item.ArtItem;
-import com.auction.server.model.item.ElectronicsItem;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.VehicleItem;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -55,7 +52,7 @@ public final class JsonProtocolUtil {
             itemMap.put("title", item.getTitle());
             itemMap.put("description", item.getDescription());
             itemMap.put("startingPrice", item.getStartingPrice());
-            itemMap.put("category", resolveItemCategory(item));
+            itemMap.put("category", "OTHER");
             itemMap.put("specificDetails", item.getSpecificDetails());
             map.put("item", itemMap);
         }
@@ -71,19 +68,6 @@ public final class JsonProtocolUtil {
         }
 
         return map;
-    }
-
-    private static String resolveItemCategory(Item item) {
-        if (item instanceof ElectronicsItem) {
-            return "ELECTRONICS";
-        }
-        if (item instanceof ArtItem) {
-            return "ART";
-        }
-        if (item instanceof VehicleItem) {
-            return "VEHICLE";
-        }
-        return item.getClass().getSimpleName();
     }
 
     /**

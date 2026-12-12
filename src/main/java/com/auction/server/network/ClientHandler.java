@@ -20,7 +20,6 @@ import com.auction.server.model.entity.Seller;
 import com.auction.server.model.entity.User;
 import com.auction.server.service.AuthenticationService;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.protocol.ActionType;
 import com.auction.server.network.protocol.JsonProtocolUtil;
 import com.auction.server.network.protocol.SocketRequest;
@@ -225,9 +224,6 @@ public class ClientHandler implements Runnable, Closeable {
 
             case CLOSE_AUCTION:
                 return handleCloseAuction(request);
-
-            case CANCEL_AUCTION:
-                return handleCancelAuction(request);
 
             case DELETE_AUCTION:
                 return handleSellerDeleteAuction(request);
@@ -880,9 +876,9 @@ public class ClientHandler implements Runnable, Closeable {
         }
 
         String categoryStr = request.getPayloadString("category");
-        ItemFactory.ItemType itemType = (categoryStr != null && !categoryStr.isEmpty())
-                ? ItemFactory.ItemType.valueOf(categoryStr.trim().toUpperCase())
-                : ItemFactory.ItemType.ELECTRONICS;
+        String resolvedCategory = (categoryStr != null && !categoryStr.isBlank())
+                ? categoryStr.trim().toUpperCase()
+                : "OTHER";
 
         String title = request.getPayloadString("title");
         if (title == null || title.isEmpty()) {
@@ -902,8 +898,7 @@ public class ClientHandler implements Runnable, Closeable {
         }
         int durationMinutes = Math.max(1, request.getPayloadInt("durationMinutes", 60));
 
-        ItemFactory.createItem(itemType, "CHK-" + UUID.randomUUID().toString().substring(0, 8),
-                title, description, startingPrice, request.getPayload());
+        new Item("CHK-" + UUID.randomUUID().toString().substring(0, 8), title, description, startingPrice);
 
         String sellerUsername = resolveSellerUsername(sellerId.trim(), new UserDAO(), new HashMap<>());
         PendingAuctionDAO pendingDAO = new PendingAuctionDAO();
@@ -912,7 +907,7 @@ public class ClientHandler implements Runnable, Closeable {
                 sellerUsername,
                 title.trim(),
                 description,
-                itemType.name(),
+                resolvedCategory,
                 startingPrice,
                 minIncrement,
                 durationMinutes);
@@ -974,15 +969,8 @@ public class ClientHandler implements Runnable, Closeable {
             throw new IllegalStateException("Không thể cập nhật trạng thái duyệt cho đơn " + pending.id());
         }
 
-        ItemFactory.ItemType itemType;
-        try {
-            itemType = ItemFactory.ItemType.valueOf(pending.category().trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            itemType = ItemFactory.ItemType.ELECTRONICS;
-        }
         String itemId = "ITEM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        Item item = ItemFactory.createItem(itemType, itemId, pending.title(), pending.description(),
-                pending.startingPrice(), Map.of());
+        Item item = new Item(itemId, pending.title(), pending.description(), pending.startingPrice());
 
         String auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         LocalDateTime startTime = LocalDateTime.now().minusSeconds(1);
@@ -1393,15 +1381,6 @@ public class ClientHandler implements Runnable, Closeable {
                 : "Đã dừng phiên đấu giá sớm (chưa có người tham gia trả giá).";
 
         return SocketResponse.ok(request, message)
-                .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
-    }
-
-    private SocketResponse handleCancelAuction(SocketRequest request) {
-        String auctionId = requireAuctionId(request);
-        Auction auction = auctionManager.getAuctionOrThrow(auctionId);
-        auction.cancelAuction();
-
-        return SocketResponse.ok(request, "Đã hủy phiên đấu giá [" + auctionId + "] thành công!")
                 .putData("auction", JsonProtocolUtil.toAuctionDto(auction, false));
     }
 

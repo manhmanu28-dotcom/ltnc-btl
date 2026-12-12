@@ -109,14 +109,10 @@ public class AuthenticationController implements AutoCloseable {
     private boolean closed;
 
     public AuthenticationController(Consumer<AuthenticatedSession> onLogin) {
-        this(onLogin, null, ConnectionPreferences.resolveInitialEndpoint(null));
+        this(onLogin, ConnectionPreferences.resolveInitialEndpoint(null));
     }
 
-    public AuthenticationController(Consumer<AuthenticatedSession> onLogin, Runnable onDemo) {
-        this(onLogin, onDemo, ConnectionPreferences.resolveInitialEndpoint(null));
-    }
-
-    public AuthenticationController(Consumer<AuthenticatedSession> onLogin, Runnable onDemo, ServerEndpoint initialEndpoint) {
+    public AuthenticationController(Consumer<AuthenticatedSession> onLogin, ServerEndpoint initialEndpoint) {
         this.onLogin = onLogin;
         this.targetEndpoint = initialEndpoint != null ? initialEndpoint : ConnectionPreferences.DEFAULT_ENDPOINT;
 

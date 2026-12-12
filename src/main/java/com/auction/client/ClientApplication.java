@@ -2,7 +2,6 @@ package com.auction.client;
 
 import com.auction.client.controller.AuctionListController;
 import com.auction.client.controller.AuthenticationController;
-import com.auction.client.controller.AuctionDemoController;
 import com.auction.client.model.AuthenticatedSession;
 import com.auction.client.service.AccountClientService;
 import com.auction.client.service.ConnectionPreferences;
@@ -18,6 +17,7 @@ import com.auction.client.ui.StartupIntro;
 import com.auction.client.ui.WalletDialog;
 import com.auction.server.network.ServerEndpoint;
 import com.auction.server.network.protocol.ActionType;
+import com.auction.server.network.protocol.SocketRequest;
 import com.auction.server.network.protocol.SocketResponse;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -28,7 +28,6 @@ import javafx.animation.Timeline;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.Parent;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
@@ -51,7 +50,6 @@ public class ClientApplication extends Application {
 
     private AuctionListController controller;
     private AuthenticationController authentication;
-    private AuctionDemoController demo;
     private Stage stage;
     private ServerEndpoint initialEndpoint;
     private StartupIntro intro;
@@ -70,8 +68,7 @@ public class ClientApplication extends Application {
         stage.setMinHeight(480);
         var bounds = javafx.stage.Screen.getPrimary().getVisualBounds();
         double targetW = Math.min(1260, Math.max(820, bounds.getWidth() - 48));
-        double targetH = Math.min(getParameters().getRaw().contains("--preview") ? 880 : 820,
-                Math.max(540, bounds.getHeight() - 48));
+        double targetH = Math.min(820, Math.max(540, bounds.getHeight() - 48));
         intro = new StartupIntro(this::finishIntro);
         stage.setScene(new Scene(intro.getView(), targetW, targetH));
         stage.centerOnScreen();
@@ -117,13 +114,7 @@ public class ClientApplication extends Application {
     }
 
     private void showInitialScreen() {
-        if (getParameters().getRaw().contains("--preview")) {
-            showPreview();
-        } else if (getParameters().getRaw().contains("--demo")) {
-            showDemo();
-        } else {
-            showLogin();
-        }
+        showLogin();
     }
 
     private void showLogin() {
@@ -131,67 +122,11 @@ public class ClientApplication extends Application {
         ServerEndpoint endpoint = initialEndpoint != null
                 ? initialEndpoint
                 : ConnectionPreferences.loadLastEndpoint();
-        authentication = new AuthenticationController(this::showAuctions, null, endpoint);
+        authentication = new AuthenticationController(this::showAuctions, endpoint);
         if (stage.getScene() == null) {
             stage.setScene(new Scene(authentication.getView(), 1280, 860));
         } else {
             stage.getScene().setRoot(authentication.getView());
-        }
-    }
-
-    private void showPreview() {
-        if (authentication != null) {
-            authentication.close();
-            authentication = null;
-        }
-        if (controller != null) controller.close();
-        controller = AuctionListController.preview();
-        Button room = new Button("Trải nghiệm phòng đấu  →");
-        room.getStyleClass().add("primary-button");
-        room.setOnAction(event -> {
-            controller.close();
-            controller = null;
-            showDemo();
-        });
-        Button back = new Button("Đăng nhập");
-        back.getStyleClass().add("ghost-button");
-        back.setOnAction(event -> {
-            controller.close();
-            controller = null;
-            showLogin();
-        });
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        Label previewBadge = AuctionTheme.label("BẢN XEM UI · DỮ LIỆU MẪU", "feature-pill");
-        HBox nav = new HBox(18, AuctionTheme.brand(), spacer, previewBadge, AuctionTheme.themeToggle(), back, room);
-        nav.setAlignment(Pos.CENTER_LEFT);
-        nav.getStyleClass().add("navbar");
-        BorderPane root = new BorderPane(controller.getView());
-        previewBadge.visibleProperty().bind(root.widthProperty().greaterThan(1200));
-        previewBadge.managedProperty().bind(previewBadge.visibleProperty());
-        root.setTop(nav);
-        AuctionTheme.apply(root);
-        stage.setTitle("BIDION · Khám phá giao diện mẫu");
-        if (stage.getScene() == null) stage.setScene(new Scene(root, 1280, 920));
-        else stage.getScene().setRoot(root);
-    }
-
-    private void showDemo() {
-        if (authentication != null) {
-            authentication.close();
-            authentication = null;
-        }
-        demo = new AuctionDemoController(() -> {
-            demo.close();
-            demo = null;
-            stage.setTitle("BIDION");
-            showLogin();
-        });
-        stage.setTitle("BIDION — Demo phòng đấu giá");
-        if (stage.getScene() == null) {
-            stage.setScene(new Scene(demo.getView(), 1280, 860));
-        } else {
-            stage.getScene().setRoot(demo.getView());
         }
     }
 
@@ -453,12 +388,25 @@ public class ClientApplication extends Application {
         walletMenuItem.setOnAction(event -> openWalletView.run());
 
         Runnable performLogout = () -> {
+            AuthenticatedSession endingSession = activeSession;
             detachNotificationListener();
             disposeActiveEmbeddedPage();
             activeSession = null;
             if (controller != null) {
                 controller.close();
                 controller = null;
+            }
+            if (endingSession != null && endingSession.client() != null) {
+                Thread logoutThread = new Thread(() -> {
+                    try {
+                        endingSession.client().sendRequest(SocketRequest.of(ActionType.LOGOUT), 1500);
+                    } catch (Exception ignored) {
+                    } finally {
+                        endingSession.client().close();
+                    }
+                }, "Auction-Logout");
+                logoutThread.setDaemon(true);
+                logoutThread.start();
             }
             if (authentication != null) {
                 authentication.close();
@@ -579,9 +527,6 @@ public class ClientApplication extends Application {
         disposeActiveEmbeddedPage();
         if (intro != null) intro.close();
         if (introExit != null) introExit.stop();
-        if (demo != null) {
-            demo.close();
-        }
         if (controller != null) {
             controller.close();
         }

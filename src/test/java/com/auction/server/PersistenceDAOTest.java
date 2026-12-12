@@ -9,11 +9,7 @@ import com.auction.server.model.auction.Auction;
 import com.auction.server.model.auction.AuctionStatus;
 import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
-import com.auction.server.model.item.ArtItem;
-import com.auction.server.model.item.ElectronicsItem;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.ItemFactory;
-import com.auction.server.model.item.VehicleItem;
 import com.auction.server.service.AuctionManager;
 import com.auction.server.service.AuctionPersistenceService;
 import org.junit.jupiter.api.AfterEach;
@@ -27,7 +23,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -45,7 +40,6 @@ public class PersistenceDAOTest {
         DBConnection db = DBConnection.getInstance("jdbc:sqlite::memory:");
         Connection conn = db.getConnection();
 
-        // Tạo dữ liệu user mẫu để thỏa mãn khóa ngoại (FOREIGN KEY)
         insertTestUser(conn, "seller-1", "seller_one", "SELLER");
         insertTestUser(conn, "bidder-1", "bidder_one", "BIDDER");
         insertTestUser(conn, "bidder-2", "bidder_two", "BIDDER");
@@ -72,61 +66,44 @@ public class PersistenceDAOTest {
     }
 
     @Test
-    void testItemDAOCrudAndPolymorphism() {
-        Item laptop = ItemFactory.createItem(
-                ItemFactory.ItemType.ELECTRONICS, "item-1", "MacBook Pro", "M3 Pro", 35000000,
-                Map.of("brand", "Apple", "warrantyMonths", 12));
-        Item painting = ItemFactory.createItem(
-                ItemFactory.ItemType.ART, "item-2", "Tranh Sơn Dầu", "Bản gốc", 15000000,
-                Map.of("artistName", "Nguyễn A", "hasCertificate", true));
-        Item car = ItemFactory.createItem(
-                ItemFactory.ItemType.VEHICLE, "item-3", "Civic RS", "Xe lướt", 700000000,
-                Map.of("mileage", 5000, "manufactureYear", 2024));
+    void testItemDAOCrudAndSellerQuery() {
+        Item skin1 = new Item("item-1", "AK-47 | Asiimov", "Field-Tested", 3_500_000);
+        Item skin2 = new Item("item-2", "★ Karambit | Doppler", "Factory New", 45_000_000);
+        Item skin3 = new Item("item-3", "★ Sport Gloves | Vice", "Minimal Wear", 70_000_000);
 
-        assertTrue(itemDAO.saveItem(laptop, "seller-1"));
-        assertTrue(itemDAO.saveItem(painting, "seller-1"));
-        assertTrue(itemDAO.saveItem(car, "seller-1"));
+        assertTrue(itemDAO.saveItem(skin1, "seller-1"));
+        assertTrue(itemDAO.saveItem(skin2, "seller-1"));
+        assertTrue(itemDAO.saveItem(skin3, "seller-1"));
 
-        Optional<Item> foundLaptop = itemDAO.findById("item-1");
-        assertTrue(foundLaptop.isPresent());
-        assertInstanceOf(ElectronicsItem.class, foundLaptop.get());
-        assertEquals("MacBook Pro", foundLaptop.get().getTitle());
-
-        assertInstanceOf(ArtItem.class, itemDAO.findById("item-2").orElseThrow());
-        assertInstanceOf(VehicleItem.class, itemDAO.findById("item-3").orElseThrow());
-
+        Optional<Item> found = itemDAO.findById("item-1");
+        assertTrue(found.isPresent());
+        assertEquals("AK-47 | Asiimov", found.get().getTitle());
+        assertEquals("Field-Tested", found.get().getDescription());
         assertEquals(3, itemDAO.findBySellerId("seller-1").size());
-        assertEquals(3, itemDAO.findAll().size());
-
-        assertTrue(itemDAO.deleteById("item-3"));
-        assertTrue(itemDAO.findById("item-3").isEmpty());
-        assertEquals(2, itemDAO.findAll().size());
     }
 
     @Test
     void testAuctionDAOCrudAndUpdates() {
-        Item item = ItemFactory.createItem(
-                ItemFactory.ItemType.ELECTRONICS, "item-10", "iPhone 16", "New", 20000000, Map.of());
+        Item item = new Item("item-10", "M4A4 | Howl", "Factory New", 20_000_000);
         assertTrue(itemDAO.saveItem(item, "seller-1"));
 
         String startTime = "2026-11-23T20:00:00";
         String endTime = "2026-11-23T21:00:00";
         assertTrue(auctionDAO.createAuction(
-                "auc-1", "item-10", "seller-1", 500000, 20000000, "OPEN", startTime, endTime));
+                "auc-1", "item-10", "seller-1", 500_000, 20_000_000, "OPEN", startTime, endTime));
 
         AuctionDAO.AuctionRecord record = auctionDAO.findById("auc-1").orElseThrow();
         assertEquals("OPEN", record.status());
-        assertEquals(20000000, record.currentPrice());
-        assertEquals(1, auctionDAO.findByStatus("OPEN").size());
+        assertEquals(20_000_000, record.currentPrice());
+        assertEquals(1, auctionDAO.findBySellerId("seller-1").size());
 
-        // Cập nhật trạng thái, giá cao nhất và gia hạn Anti-Sniping
         assertTrue(auctionDAO.updateStatus("auc-1", "RUNNING"));
-        assertTrue(auctionDAO.updateHighestBid("auc-1", 21000000, "bidder-1", "bidder_one"));
+        assertTrue(auctionDAO.updateHighestBid("auc-1", 21_000_000, "bidder-1", "bidder_one"));
         assertTrue(auctionDAO.updateEndTime("auc-1", "2026-11-23T21:01:00"));
 
         AuctionDAO.AuctionRecord updated = auctionDAO.findById("auc-1").orElseThrow();
         assertEquals("RUNNING", updated.status());
-        assertEquals(21000000, updated.currentPrice());
+        assertEquals(21_000_000, updated.currentPrice());
         assertEquals("bidder-1", updated.currentWinnerId());
         assertEquals("bidder_one", updated.currentWinnerUsername());
         assertEquals("2026-11-23T21:01:00", updated.endTime());
@@ -136,40 +113,33 @@ public class PersistenceDAOTest {
     }
 
     @Test
-    void testBidDAOCrudAndHighestBid() {
-        Item item = ItemFactory.createItem(
-                ItemFactory.ItemType.ART, "item-20", "Tượng Đồng", "Cổ", 5000000, Map.of());
+    void testBidDAOChronologicalHistory() {
+        Item item = new Item("item-20", "USP-S | Kill Confirmed", "Minimal Wear", 5_000_000);
         assertTrue(itemDAO.saveItem(item, "seller-1"));
         assertTrue(auctionDAO.createAuction(
-                "auc-2", "item-20", "seller-1", 200000, 5000000, "RUNNING",
+                "auc-2", "item-20", "seller-1", 200_000, 5_000_000, "RUNNING",
                 "2026-11-23T20:00:00", "2026-11-23T22:00:00"));
 
+        LocalDateTime base = LocalDateTime.of(2026, 11, 23, 20, 5, 0);
         BidTransaction bid1 = new BidTransaction(
-                "bid-1", "auc-2", "bidder-1", "bidder_one", 5200000, LocalDateTime.now());
+                "bid-1", "auc-2", "bidder-1", "bidder_one", 5_200_000, base);
         BidTransaction bid2 = new BidTransaction(
-                "bid-2", "auc-2", "bidder-2", "bidder_two", 6000000, LocalDateTime.now().plusSeconds(10));
+                "bid-2", "auc-2", "bidder-2", "bidder_two", 6_000_000, base.plusSeconds(10));
 
         assertTrue(bidDAO.saveBid(bid1));
         assertTrue(bidDAO.saveBid(bid2));
 
-        assertEquals(2, bidDAO.countByAuctionId("auc-2"));
-
-        List<BidTransaction> history = bidDAO.findByAuctionId("auc-2");
+        List<BidTransaction> history = bidDAO.findChronologicalByAuctionId("auc-2");
         assertEquals(2, history.size());
-        assertEquals(6000000, history.get(0).getAmount()); // Giá cao nhất xếp đầu
-
-        BidTransaction highest = bidDAO.findHighestBid("auc-2").orElseThrow();
-        assertEquals("bid-2", highest.getId());
-        assertEquals("bidder_two", highest.getBidderUsername());
-
-        assertEquals(1, bidDAO.findByBidderId("bidder-1").size());
+        assertEquals("bid-1", history.get(0).getId());
+        assertEquals(6_000_000, history.get(1).getAmount());
+        assertEquals("bidder_two", history.get(1).getBidderUsername());
     }
 
     @Test
     void testUserSaveDoesNotCascadeDeleteItemsAuctionsAndBids() {
         UserDAO userDAO = new UserDAO();
-        Item item = ItemFactory.createItem(
-                ItemFactory.ItemType.ART, "item-keep", "AWP Dragon Lore", "FN", 50_000_000, Map.of());
+        Item item = new Item("item-keep", "AWP | Dragon Lore", "FN", 50_000_000);
         assertTrue(itemDAO.saveItem(item, "seller-1"));
         assertTrue(auctionDAO.createAuction(
                 "auc-keep", "item-keep", "seller-1", 1_000_000, 50_000_000, "RUNNING",
@@ -177,13 +147,12 @@ public class PersistenceDAOTest {
         assertTrue(bidDAO.saveBid(new BidTransaction(
                 "bid-keep", "auc-keep", "bidder-1", "bidder_one", 52_000_000, LocalDateTime.now())));
 
-        // Cập nhật lại thông tin người dùng qua UserDAO.save() không được làm mất phiên hay lượt bid
         Bidder updatedBidder = new Bidder("bidder-1", "bidder_one", "newHash", "b1@example.com", 95_000_000);
         assertTrue(userDAO.save(updatedBidder));
 
         assertTrue(itemDAO.findById("item-keep").isPresent());
         assertTrue(auctionDAO.findById("auc-keep").isPresent());
-        assertEquals(1, bidDAO.countByAuctionId("auc-keep"));
+        assertEquals(1, bidDAO.findChronologicalByAuctionId("auc-keep").size());
     }
 
     @Test
@@ -197,7 +166,6 @@ public class PersistenceDAOTest {
         assertTrue(legacyUsers.create(bidderAccount));
         DBConnection.resetInstance();
 
-        // Mở DB bền vững mới và gộp dữ liệu từ legacy DB (giả lập re-clone / chuyển thư mục sau khi commit)
         Path persistentDbFile = tempDir.resolve("persistent-auction.db");
         DBConnection persistentDb = DBConnection.getInstance("jdbc:sqlite:" + persistentDbFile);
         persistentDb.importFromSqliteFile(legacyDbFile);
@@ -206,14 +174,12 @@ public class PersistenceDAOTest {
         assertTrue(users.findByUsername("manh_seller").isPresent());
         assertTrue(users.findByUsername("nam_bidder").isPresent());
 
-        // Khởi tạo phiên, đặt giá và lưu tự động xuống DB
         AuctionManager manager = AuctionManager.getInstance();
         manager.clearAll();
         ConcurrentHashMap<String, Bidder> activeBidders = new ConcurrentHashMap<>();
         AuctionPersistenceService.getInstance().initializeAndLoad(manager, activeBidders);
 
-        Item skin = ItemFactory.createItem(
-                ItemFactory.ItemType.ART, "item-persist", "Karambit Lore", "MW", 30_000_000, Map.of());
+        Item skin = new Item("item-persist", "★ Karambit | Lore", "MW", 30_000_000);
         Auction liveAuction = new Auction(
                 "auc-persist", skin, sellerAccount.getId(), 1_000_000,
                 LocalDateTime.now().minusMinutes(5), LocalDateTime.now().plusMinutes(45));
@@ -223,11 +189,9 @@ public class PersistenceDAOTest {
 
         manager.placeBid("auc-persist", bidderAccount, 35_000_000);
 
-        // Giả lập tắt hẳn Server & xóa sạch bộ nhớ RAM sau khi commit code mới
         manager.clearAll();
         DBConnection.resetInstance();
 
-        // Khởi động lại Server trên cùng file persistent DB -> toàn bộ tài khoản, phiên, giá thắng & lịch sử phải còn nguyên
         DBConnection.getInstance("jdbc:sqlite:" + persistentDbFile);
         ConcurrentHashMap<String, Bidder> restartedBidders = new ConcurrentHashMap<>();
         int loaded = AuctionPersistenceService.getInstance().initializeAndLoad(manager, restartedBidders);
@@ -243,7 +207,6 @@ public class PersistenceDAOTest {
 
     @Test
     void testCloudDatabaseConfigNormalizationAndPropertiesFile(@TempDir Path tempDir) throws Exception {
-        // 1. Chuỗi URI copy trực tiếp từ Neon / Supabase (PostgreSQL)
         DBConnection.DatabaseConfig neon = DBConnection.normalizeConfig(
                 "postgresql://neondb_owner:my%40secret@ep-cool-123.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
                 null, null);
@@ -254,7 +217,6 @@ public class PersistenceDAOTest {
         assertEquals("neondb_owner", neon.username());
         assertEquals("my@secret", neon.password());
 
-        // 2. Chuỗi URI / JDBC từ TiDB Cloud / Aiven (MySQL)
         DBConnection.DatabaseConfig tidb = DBConnection.normalizeConfig(
                 "mysql://tidb_user:tidb_pass@gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/test?sslMode=VERIFY_IDENTITY",
                 null, null);
@@ -265,7 +227,6 @@ public class PersistenceDAOTest {
         assertEquals("tidb_user", tidb.username());
         assertEquals("tidb_pass", tidb.password());
 
-        // 3. Đọc cấu hình từ tệp db.properties
         Path props = tempDir.resolve("db.properties");
         Files.writeString(props,
                 "db.url=jdbc:postgresql://db.example.supabase.co:5432/postgres?sslmode=require\n"

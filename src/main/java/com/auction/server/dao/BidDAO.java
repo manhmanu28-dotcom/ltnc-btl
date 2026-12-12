@@ -12,7 +12,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * BidDAO: Quản lý lưu trữ và truy vấn lịch sử đặt giá (`bid_transactions`).
@@ -77,99 +76,6 @@ public class BidDAO {
             }
         }
         return result;
-    }
-
-    /** Lấy lịch sử đặt giá của một phiên (giá cao nhất lên đầu). */
-    public List<BidTransaction> findByAuctionId(String auctionId) {
-        List<BidTransaction> result = new ArrayList<>();
-        String sql = "SELECT id, auction_id, bidder_id, bidder_username, bid_amount, bid_time "
-                + "FROM bid_transactions WHERE auction_id = ? ORDER BY bid_amount DESC, bid_time DESC";
-        DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            try {
-                Connection conn = db.getConnection();
-                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                    pstmt.setString(1, auctionId);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        while (rs.next()) {
-                            result.add(mapRow(rs));
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                System.err.println("[BidDAO] Lỗi khi lấy lịch sử đặt giá theo phiên: " + e.getMessage());
-            }
-        }
-        return result;
-    }
-
-    /** Lấy lịch sử đặt giá của một người dùng. */
-    public List<BidTransaction> findByBidderId(String bidderId) {
-        List<BidTransaction> result = new ArrayList<>();
-        String sql = "SELECT id, auction_id, bidder_id, bidder_username, bid_amount, bid_time "
-                + "FROM bid_transactions WHERE bidder_id = ? ORDER BY bid_time DESC";
-        DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            try {
-                Connection conn = db.getConnection();
-                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                    pstmt.setString(1, bidderId);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        while (rs.next()) {
-                            result.add(mapRow(rs));
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                System.err.println("[BidDAO] Lỗi khi lấy lịch sử đặt giá theo Bidder: " + e.getMessage());
-            }
-        }
-        return result;
-    }
-
-    /** Lấy lượt đặt giá cao nhất hiện tại của một phiên. */
-    public Optional<BidTransaction> findHighestBid(String auctionId) {
-        String sql = "SELECT id, auction_id, bidder_id, bidder_username, bid_amount, bid_time "
-                + "FROM bid_transactions WHERE auction_id = ? ORDER BY bid_amount DESC, bid_time ASC LIMIT 1";
-        DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            try {
-                Connection conn = db.getConnection();
-                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                    pstmt.setString(1, auctionId);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        if (rs.next()) {
-                            return Optional.of(mapRow(rs));
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                System.err.println("[BidDAO] Lỗi khi tìm giá cao nhất: " + e.getMessage());
-            }
-        }
-        return Optional.empty();
-    }
-
-    /** Đếm tổng số lượt đặt giá của một phiên. */
-    public int countByAuctionId(String auctionId) {
-        String sql = "SELECT COUNT(*) FROM bid_transactions WHERE auction_id = ?";
-        DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            try {
-                Connection conn = db.getConnection();
-                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                    pstmt.setString(1, auctionId);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        if (rs.next()) {
-                            return rs.getInt(1);
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                System.err.println("[BidDAO] Lỗi khi đếm lượt đặt giá: " + e.getMessage());
-            }
-        }
-        return 0;
     }
 
     private BidTransaction mapRow(ResultSet rs) throws SQLException {

@@ -68,7 +68,7 @@ public class PendingAuctionDAO {
                     stmt.setString(3, sellerUsername);
                     stmt.setString(4, title);
                     stmt.setString(5, description != null ? description : "");
-                    stmt.setString(6, category != null ? category : "ELECTRONICS");
+                    stmt.setString(6, category != null ? category : "OTHER");
                     stmt.setDouble(7, startingPrice);
                     stmt.setDouble(8, minIncrement);
                     stmt.setInt(9, Math.max(1, durationMinutes));
@@ -82,7 +82,7 @@ public class PendingAuctionDAO {
         return new PendingAuctionRecord(
                 id, sellerId, sellerUsername, title,
                 description != null ? description : "",
-                category != null ? category : "ELECTRONICS",
+                category != null ? category : "OTHER",
                 startingPrice, minIncrement, Math.max(1, durationMinutes),
                 "PENDING", "", now, "");
     }

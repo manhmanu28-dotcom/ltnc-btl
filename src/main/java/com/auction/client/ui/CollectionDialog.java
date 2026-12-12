@@ -354,7 +354,7 @@ public final class CollectionDialog {
         if (catalogSkin.isPresent()) {
             artwork.getChildren().add(SkinPicker.image(catalogSkin.get(), width, height));
         } else {
-            artwork.getChildren().add(ProductArtwork.create(title != null ? title : "Vật phẩm"));
+            artwork.getChildren().add(label("VẬT PHẨM CS2", "eyebrow"));
         }
         return artwork;
     }

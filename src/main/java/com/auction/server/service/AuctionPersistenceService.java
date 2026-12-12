@@ -14,10 +14,7 @@ import com.auction.server.model.auction.AuctionStatus;
 import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.User;
-import com.auction.server.model.item.ArtItem;
-import com.auction.server.model.item.ElectronicsItem;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.VehicleItem;
 import com.auction.server.network.SocketBroadcastManager;
 import com.auction.server.network.protocol.ActionType;
 import com.auction.server.network.protocol.SocketResponse;
@@ -443,15 +440,6 @@ public final class AuctionPersistenceService implements AuctionObserver {
     }
 
     private static String resolveItemCategory(Item item) {
-        if (item instanceof ElectronicsItem) {
-            return "ELECTRONICS";
-        }
-        if (item instanceof ArtItem) {
-            return "ART";
-        }
-        if (item instanceof VehicleItem) {
-            return "VEHICLE";
-        }
         return "OTHER";
     }
 

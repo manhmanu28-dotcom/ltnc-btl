@@ -3,7 +3,6 @@ package com.auction.server;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.entity.Seller;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.ClientHandler;
@@ -32,7 +31,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,23 +61,18 @@ class SocketNetworkAndAlgorithmTest {
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();
 
-        Map<String, Object> attrs = new HashMap<>();
-        attrs.put("artistName", "Bùi Xuân Phái");
-        attrs.put("hasCertificate", true);
-        Item artItem = ItemFactory.createItem(
-                ItemFactory.ItemType.ART,
-                "ITEM-ART-01",
-                "Tranh Phố Cổ Hà Nội",
-                "Tranh sơn dầu nguyên bản có chứng nhận bảo tàng",
-                20_000_000,
-                attrs
+        Item skinItem = new Item(
+                "ITEM-CS2-01",
+                "AWP | Dragon Lore",
+                "Skin CS2 · Sniper Rifles / AWP (Factory New)",
+                20_000_000
         );
 
-        Seller seller = new Seller("SELLER-ART", "gallery_hn", "hash", "gallery@vnu.edu.vn");
+        Seller seller = new Seller("SELLER-CS2", "dragon_vault", "hash", "vault@bidion.vn");
         LocalDateTime start = LocalDateTime.now().minusMinutes(10);
         LocalDateTime end = LocalDateTime.now().plusMinutes(30);
 
-        sampleAuction = new Auction("AUC-NET-01", artItem, seller.getId(), 1_000_000, start, end);
+        sampleAuction = new Auction("AUC-NET-01", skinItem, seller.getId(), 1_000_000, start, end);
         sampleAuction.startAuction();
         auctionManager.registerAuction(sampleAuction);
     }

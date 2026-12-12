@@ -6,7 +6,7 @@ import com.auction.server.dao.UserDAO;
 import com.auction.server.database.DBConnection;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.entity.Bidder;
-import com.auction.server.model.item.ArtItem;
+import com.auction.server.model.item.Item;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.protocol.ActionType;
@@ -40,8 +40,8 @@ class AuctionRoomServiceTest {
             users.create(new Bidder(name, name, PasswordUtil.hashPassword("test-password"),
                     name + "@example.com", 100_000_000));
         }
-        auction = new Auction("LIVE-ROOM", new ArtItem("ITEM", "Room test", "Live product", 1_000,
-                "Artist", false), "SELLER", 100, LocalDateTime.now().minusMinutes(1),
+        auction = new Auction("LIVE-ROOM", new Item("ITEM", "Room test", "Live product", 1_000),
+                "SELLER", 100, LocalDateTime.now().minusMinutes(1),
                 LocalDateTime.now().plusMinutes(10));
         auction.startAuction();
         AuctionManager.getInstance().registerAuction(auction);

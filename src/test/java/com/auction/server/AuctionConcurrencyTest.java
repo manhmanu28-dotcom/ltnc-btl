@@ -11,7 +11,6 @@ import com.auction.server.model.entity.Admin;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.Seller;
 import com.auction.server.model.item.Item;
-import com.auction.server.model.item.ItemFactory;
 import com.auction.server.service.AuctionManager;
 import com.auction.server.service.AuctionObserver;
 import org.junit.jupiter.api.AfterEach;
@@ -50,19 +49,14 @@ class AuctionConcurrencyTest {
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();
 
-        Map<String, Object> attrs = new HashMap<>();
-        attrs.put("brand", "Apple");
-        attrs.put("warrantyMonths", 24);
-        macbookItem = ItemFactory.createItem(
-                ItemFactory.ItemType.ELECTRONICS,
+        macbookItem = new Item(
                 "ITEM-001",
-                "MacBook Pro M3 Max",
-                "Laptop cấu hình cao nguyên seal",
-                10_000_000,
-                attrs
+                "★ Karambit | Doppler",
+                "Skin CS2 · Knives / Karambit (Factory New)",
+                10_000_000
         );
 
-        seller = new Seller("SELLER-01", "apple_store", "hash123", "store@apple.com");
+        seller = new Seller("SELLER-01", "cs2_store", "hash123", "store@bidion.vn");
         baseStartTime = LocalDateTime.now().minusMinutes(5);
         baseEndTime = LocalDateTime.now().plusMinutes(30);
     }
@@ -84,8 +78,8 @@ class AuctionConcurrencyTest {
         assertTrue(seller.canCreateAuction());
         assertFalse(admin.canBid());
 
-        assertTrue(macbookItem.printInfo().contains("Apple"));
-        assertEquals(100_000, macbookItem.calculateShippingFee(10.0));
+        assertTrue(macbookItem.printInfo().contains("Karambit"));
+        assertTrue(macbookItem.getSpecificDetails().contains("Skin CS2"));
         assertTrue(bidder.printInfo().contains("BIDDER"));
         assertTrue(seller.printInfo().contains("SELLER"));
     }
@@ -393,12 +387,8 @@ class AuctionConcurrencyTest {
         assertEquals(AuctionStatus.RUNNING, snapshot.getStatus());
         assertEquals(10_000_000, snapshot.getMinimumNextBid());
 
-        // ItemFactory null-safe & ép kiểu an toàn
-        Item art = ItemFactory.createItem(ItemFactory.ItemType.ART, "ART-SAFE", "Tranh", "Mô tả", 1_000_000, null);
-        assertTrue(art.getSpecificDetails().contains("Khuyết danh"));
-        Item artWithStringFlag = ItemFactory.createItem(ItemFactory.ItemType.ART, "ART-STR", "Tranh 2", "",
-                2_000_000, Map.of("artistName", "Tô Ngọc Vân", "hasCertificate", "true"));
-        assertTrue(artWithStringFlag.getSpecificDetails().contains("Có chứng chỉ"));
+        Item defaultDescItem = new Item("SKIN-SAFE", "AWP | Asiimov", null, 1_000_000);
+        assertEquals("Vật phẩm đấu giá CS2", defaultDescItem.getSpecificDetails());
     }
 
     @Test
@@ -571,14 +561,6 @@ class AuctionConcurrencyTest {
         assertThrows(IllegalArgumentException.class, () -> seller.setRating(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setStartingPrice(-1));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setTitle("   "));
-        assertThrows(IllegalArgumentException.class, () -> macbookItem.calculateShippingFee(-5));
-
-        Item vehicle = ItemFactory.createItem(ItemFactory.ItemType.VEHICLE, "VEH-1", "Xe", "Mô tả", 50_000_000,
-                Map.of("mileage", 12000, "manufactureYear", 2022));
-        assertEquals(750_000, vehicle.calculateShippingFee(10));
-        assertThrows(IllegalArgumentException.class,
-                () -> ItemFactory.createItem(ItemFactory.ItemType.VEHICLE, "VEH-BAD", "Xe", "", 1000,
-                        Map.of("manufactureYear", 1800)));
 
         // Kiểm tra Lifecycle Monitor không chết khi 1 observer ném RuntimeException
         auctionManager.addGlobalObserver(new AuctionObserver() {
