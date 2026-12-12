@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.prefs.Preferences;
@@ -27,8 +26,6 @@ public final class ConnectionPreferences {
     public static final ServerEndpoint DEFAULT_ENDPOINT = new ServerEndpoint("mainline.proxy.rlwy.net", 55437);
     private static final String KEY_HOST = "lastServerHost";
     private static final String KEY_PORT = "lastServerPort";
-    private static final String KEY_RECENT = "recentServers";
-    private static final int MAX_RECENT = 5;
 
     private static final Preferences SETTINGS = preferences();
 
@@ -162,39 +159,7 @@ public final class ConnectionPreferences {
         try {
             SETTINGS.put(KEY_HOST, endpoint.host());
             SETTINGS.putInt(KEY_PORT, endpoint.port());
-
-            List<String> updated = new ArrayList<>();
-            updated.add(endpoint.toAddress());
-            for (ServerEndpoint existing : recentEndpoints()) {
-                String addr = existing.toAddress();
-                if (!updated.contains(addr) && updated.size() < MAX_RECENT) {
-                    updated.add(addr);
-                }
-            }
-            SETTINGS.put(KEY_RECENT, String.join(",", updated));
         } catch (SecurityException ignored) {
-        }
-    }
-
-    public static List<ServerEndpoint> recentEndpoints() {
-        if (SETTINGS == null) {
-            return List.of();
-        }
-        try {
-            String raw = SETTINGS.get(KEY_RECENT, "");
-            if (raw == null || raw.trim().isEmpty()) {
-                return List.of();
-            }
-            List<ServerEndpoint> result = new ArrayList<>();
-            for (String token : raw.split(",")) {
-                ServerEndpoint parsed = parseOptional(token);
-                if (parsed != null) {
-                    result.add(parsed);
-                }
-            }
-            return result;
-        } catch (SecurityException ignored) {
-            return List.of();
         }
     }
 

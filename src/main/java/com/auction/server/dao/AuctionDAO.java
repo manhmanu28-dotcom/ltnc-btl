@@ -170,31 +170,6 @@ public class AuctionDAO {
         return result;
     }
 
-    /** Lọc danh sách phiên theo trạng thái. */
-    public List<AuctionRecord> findByStatus(String status) {
-        List<AuctionRecord> result = new ArrayList<>();
-        String sql = "SELECT id, item_id, seller_id, min_increment, current_price, "
-                + "current_winner_id, current_winner_username, status, start_time, end_time "
-                + "FROM auctions WHERE status = ? ORDER BY created_at DESC";
-        DBConnection db = DBConnection.getInstance();
-        synchronized (db) {
-            try {
-                Connection conn = db.getConnection();
-                try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                    pstmt.setString(1, status);
-                    try (ResultSet rs = pstmt.executeQuery()) {
-                        while (rs.next()) {
-                            result.add(mapRow(rs));
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                System.err.println("[AuctionDAO] Lỗi khi lọc phiên theo trạng thái: " + e.getMessage());
-            }
-        }
-        return result;
-    }
-
     /** Lấy danh sách tất cả phiên đấu giá do một Seller đã đăng bán. */
     public List<AuctionRecord> findBySellerId(String sellerId) {
         List<AuctionRecord> result = new ArrayList<>();

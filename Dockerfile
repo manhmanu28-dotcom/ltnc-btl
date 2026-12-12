@@ -26,4 +26,4 @@ ENV PORT=8888
 EXPOSE 8888
 
 # Chạy Server ở chế độ Cloud 24/7: lắng nghe 0.0.0.0:$PORT, kết nối Cloud DB qua biến môi trường AUCTION_DB_URL / DATABASE_URL
-ENTRYPOINT ["sh", "-c", "java -cp '/app/classes:/app/lib/*' com.auction.server.ServerApplication --bind 0.0.0.0 --port ${PORT:-8888} --no-discovery --no-registry"]
+ENTRYPOINT ["sh", "-c", "java -cp '/app/classes:/app/lib/*' com.auction.server.ServerApplication --bind 0.0.0.0 --port ${PORT:-8888}"]

@@ -457,25 +457,6 @@ public class UserDAO {
     }
 
     /**
-     * Cập nhật điểm uy tín cho Seller.
-     */
-    public boolean updateRating(String sellerId, double rating) {
-        String sql = "UPDATE users SET rating = ? WHERE id = ?";
-        synchronized (dbConnection) {
-            try {
-                Connection conn = dbConnection.getConnection();
-                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-                    stmt.setDouble(1, Math.max(0.0, Math.min(5.0, rating)));
-                    stmt.setString(2, sellerId);
-                    return stmt.executeUpdate() > 0;
-                }
-            } catch (SQLException e) {
-                throw new RuntimeException("Lỗi cập nhật rating Seller: " + e.getMessage(), e);
-            }
-        }
-    }
-
-    /**
      * Khóa hoặc Mở khóa tài khoản người dùng (Admin moderation).
      */
     public boolean setUserLocked(String userId, boolean locked) {

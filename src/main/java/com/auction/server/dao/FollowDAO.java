@@ -100,26 +100,6 @@ public class FollowDAO {
         }
     }
 
-    public int countFollowers(String sellerId) {
-        if (sellerId == null || sellerId.isBlank()) {
-            return 0;
-        }
-        String sql = "SELECT COUNT(*) FROM seller_followers WHERE seller_id = ?";
-        synchronized (dbConnection) {
-            try {
-                Connection conn = dbConnection.getConnection();
-                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-                    stmt.setString(1, sellerId.trim());
-                    try (ResultSet rs = stmt.executeQuery()) {
-                        return rs.next() ? rs.getInt(1) : 0;
-                    }
-                }
-            } catch (SQLException e) {
-                throw new RuntimeException("Lỗi đếm người theo dõi: " + e.getMessage(), e);
-            }
-        }
-    }
-
     public List<String> findFollowerIds(String sellerId) {
         List<String> ids = new ArrayList<>();
         if (sellerId == null || sellerId.isBlank()) {

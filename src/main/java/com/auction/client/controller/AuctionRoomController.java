@@ -65,17 +65,11 @@ public final class AuctionRoomController implements AutoCloseable {
     private String imageTitle;
 
     public AuctionRoomController(AuthenticatedSession session, String auctionId, Runnable onExit) {
-        this(session, auctionId, onExit, null, null);
-    }
-
-    public AuctionRoomController(AuthenticatedSession session, String auctionId,
-                                 Runnable onExit, java.util.function.Consumer<String> onOpenAuction) {
-        this(session, auctionId, onExit, onOpenAuction, null);
+        this(session, auctionId, onExit, null);
     }
 
     public AuctionRoomController(AuthenticatedSession session, String auctionId,
                                  Runnable onExit,
-                                 java.util.function.Consumer<String> onOpenAuction,
                                  java.util.function.Consumer<String> onOpenSellerProfile) {
         this.session = session;
         service = new AuctionRoomService(session.client(), auctionId,

@@ -147,10 +147,6 @@ public class WarningDAO {
         return grouped;
     }
 
-    public int countActiveWarnings(String userId) {
-        return findActiveWarnings(userId, LocalDateTime.now()).size();
-    }
-
     /**
      * Xóa toàn bộ cảnh báo vi phạm của một người dùng (quyền Quản trị viên gỡ cảnh báo).
      */

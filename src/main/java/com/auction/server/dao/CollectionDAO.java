@@ -67,7 +67,7 @@ public class CollectionDAO {
         String safeSellerUsername = sellerUsername != null ? sellerUsername.trim() : "";
         String safeTitle = (title != null && !title.isBlank()) ? title.trim() : safeAuctionId;
         String safeDescription = description != null ? description.trim() : "";
-        String safeCategory = (category != null && !category.isBlank()) ? category.trim().toUpperCase() : "ELECTRONICS";
+        String safeCategory = (category != null && !category.isBlank()) ? category.trim().toUpperCase() : "OTHER";
         double safePrice = (Double.isFinite(winningPrice) && winningPrice >= 0.0) ? winningPrice : 0.0;
         String safeWonAt = (wonAt != null ? wonAt : LocalDateTime.now()).toString();
 
@@ -142,7 +142,7 @@ public class CollectionDAO {
                                     sellerUsername != null ? sellerUsername : "",
                                     title != null ? title : auctionId,
                                     description != null ? description : "",
-                                    category != null ? category : "ELECTRONICS",
+                                    category != null ? category : "OTHER",
                                     Math.max(0.0, price),
                                     (wonAt != null && !wonAt.isBlank()) ? wonAt : LocalDateTime.now().toString()));
                         }
@@ -212,29 +212,6 @@ public class CollectionDAO {
             }
         }
         return list;
-    }
-
-    public int countByOwnerId(String ownerId) {
-        if (ownerId == null || ownerId.isBlank()) {
-            return 0;
-        }
-        String sql = "SELECT COUNT(*) FROM user_collections WHERE owner_id = ?";
-        synchronized (dbConnection) {
-            try {
-                Connection conn = dbConnection.getConnection();
-                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-                    stmt.setString(1, ownerId.trim());
-                    try (ResultSet rs = stmt.executeQuery()) {
-                        if (rs.next()) {
-                            return Math.max(0, rs.getInt(1));
-                        }
-                    }
-                }
-            } catch (SQLException e) {
-                throw new RuntimeException("Lỗi đếm số vật phẩm trong bộ sưu tập: " + e.getMessage(), e);
-            }
-        }
-        return 0;
     }
 
     private static String buildInsertSql(DBConnection.Dialect dialect) {
