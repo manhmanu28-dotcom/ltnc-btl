@@ -52,7 +52,7 @@ public final class JsonProtocolUtil {
             itemMap.put("title", item.getTitle());
             itemMap.put("description", item.getDescription());
             itemMap.put("startingPrice", item.getStartingPrice());
-            itemMap.put("category", "OTHER");
+            itemMap.put("category", item.getCategoryCode());
             itemMap.put("specificDetails", item.getSpecificDetails());
             map.put("item", itemMap);
         }

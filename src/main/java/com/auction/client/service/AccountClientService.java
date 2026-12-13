@@ -327,7 +327,7 @@ public class AccountClientService {
                             str(m.get("sellerUsername"), ""),
                             str(m.get("title"), ""),
                             str(m.get("description"), ""),
-                            str(m.get("category"), "OTHER"),
+                            str(m.get("category"), "RIFLE"),
                             dbl(m.get("winningPrice")),
                             str(m.get("wonAt"), "")
                     ));
@@ -361,7 +361,7 @@ public class AccountClientService {
                             str(m.get("sellerUsername"), ""),
                             str(m.get("title"), ""),
                             str(m.get("description"), ""),
-                            str(m.get("category"), "OTHER"),
+                            str(m.get("category"), "RIFLE"),
                             dbl(m.get("startingPrice")),
                             dbl(m.get("minIncrement")),
                             integer(m.get("durationMinutes")),

@@ -9,7 +9,12 @@ import com.auction.server.model.auction.Auction;
 import com.auction.server.model.auction.AuctionStatus;
 import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Bidder;
+import com.auction.server.model.item.GloveItem;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.ItemFactory;
+import com.auction.server.model.item.KnifeItem;
+import com.auction.server.model.item.PistolItem;
+import com.auction.server.model.item.RifleItem;
 import com.auction.server.service.AuctionManager;
 import com.auction.server.service.AuctionPersistenceService;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +28,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -66,25 +72,37 @@ public class PersistenceDAOTest {
     }
 
     @Test
-    void testItemDAOCrudAndSellerQuery() {
-        Item skin1 = new Item("item-1", "AK-47 | Asiimov", "Field-Tested", 3_500_000);
-        Item skin2 = new Item("item-2", "★ Karambit | Doppler", "Factory New", 45_000_000);
-        Item skin3 = new Item("item-3", "★ Sport Gloves | Vice", "Minimal Wear", 70_000_000);
+    void testItemDAOCrudAndCs2Polymorphism() {
+        Item rifle = ItemFactory.createItem(ItemFactory.ItemType.RIFLE,
+                "item-1", "AK-47 | Asiimov", "Độ hao mòn: Field-Tested (FT)", 3_500_000, Map.of());
+        Item knife = ItemFactory.createItem(ItemFactory.ItemType.KNIFE,
+                "item-2", "★ Karambit | Doppler", "Độ hao mòn: Factory New (FN)", 45_000_000,
+                Map.of("patternIndex", 412));
+        Item glove = ItemFactory.createItem(ItemFactory.ItemType.GLOVE,
+                "item-3", "★ Sport Gloves | Vice", "Độ hao mòn: Minimal Wear (MW)", 70_000_000, Map.of());
+        Item pistol = ItemFactory.createItem(ItemFactory.ItemType.PISTOL,
+                "item-4", "USP-S | Kill Confirmed", "Độ hao mòn: Minimal Wear (MW)", 4_000_000, Map.of());
 
-        assertTrue(itemDAO.saveItem(skin1, "seller-1"));
-        assertTrue(itemDAO.saveItem(skin2, "seller-1"));
-        assertTrue(itemDAO.saveItem(skin3, "seller-1"));
+        assertTrue(itemDAO.saveItem(rifle, "seller-1"));
+        assertTrue(itemDAO.saveItem(knife, "seller-1"));
+        assertTrue(itemDAO.saveItem(glove, "seller-1"));
+        assertTrue(itemDAO.saveItem(pistol, "seller-1"));
 
-        Optional<Item> found = itemDAO.findById("item-1");
-        assertTrue(found.isPresent());
-        assertEquals("AK-47 | Asiimov", found.get().getTitle());
-        assertEquals("Field-Tested", found.get().getDescription());
-        assertEquals(3, itemDAO.findBySellerId("seller-1").size());
+        Optional<Item> foundRifle = itemDAO.findById("item-1");
+        assertTrue(foundRifle.isPresent());
+        assertInstanceOf(RifleItem.class, foundRifle.get());
+        assertEquals("AK-47 | Asiimov", foundRifle.get().getTitle());
+
+        assertInstanceOf(KnifeItem.class, itemDAO.findById("item-2").orElseThrow());
+        assertInstanceOf(GloveItem.class, itemDAO.findById("item-3").orElseThrow());
+        assertInstanceOf(PistolItem.class, itemDAO.findById("item-4").orElseThrow());
+        assertEquals(4, itemDAO.findBySellerId("seller-1").size());
     }
 
     @Test
     void testAuctionDAOCrudAndUpdates() {
-        Item item = new Item("item-10", "M4A4 | Howl", "Factory New", 20_000_000);
+        Item item = ItemFactory.createItem(ItemFactory.ItemType.RIFLE,
+                "item-10", "M4A4 | Howl", "Factory New", 20_000_000, Map.of());
         assertTrue(itemDAO.saveItem(item, "seller-1"));
 
         String startTime = "2026-11-23T20:00:00";
@@ -114,7 +132,8 @@ public class PersistenceDAOTest {
 
     @Test
     void testBidDAOChronologicalHistory() {
-        Item item = new Item("item-20", "USP-S | Kill Confirmed", "Minimal Wear", 5_000_000);
+        Item item = ItemFactory.createItem(ItemFactory.ItemType.PISTOL,
+                "item-20", "USP-S | Kill Confirmed", "Minimal Wear", 5_000_000, Map.of());
         assertTrue(itemDAO.saveItem(item, "seller-1"));
         assertTrue(auctionDAO.createAuction(
                 "auc-2", "item-20", "seller-1", 200_000, 5_000_000, "RUNNING",
@@ -139,7 +158,8 @@ public class PersistenceDAOTest {
     @Test
     void testUserSaveDoesNotCascadeDeleteItemsAuctionsAndBids() {
         UserDAO userDAO = new UserDAO();
-        Item item = new Item("item-keep", "AWP | Dragon Lore", "FN", 50_000_000);
+        Item item = ItemFactory.createItem(ItemFactory.ItemType.RIFLE,
+                "item-keep", "AWP | Dragon Lore", "FN", 50_000_000, Map.of());
         assertTrue(itemDAO.saveItem(item, "seller-1"));
         assertTrue(auctionDAO.createAuction(
                 "auc-keep", "item-keep", "seller-1", 1_000_000, 50_000_000, "RUNNING",
@@ -179,7 +199,8 @@ public class PersistenceDAOTest {
         ConcurrentHashMap<String, Bidder> activeBidders = new ConcurrentHashMap<>();
         AuctionPersistenceService.getInstance().initializeAndLoad(manager, activeBidders);
 
-        Item skin = new Item("item-persist", "★ Karambit | Lore", "MW", 30_000_000);
+        Item skin = ItemFactory.createItem(ItemFactory.ItemType.KNIFE,
+                "item-persist", "★ Karambit | Lore", "MW", 30_000_000, Map.of());
         Auction liveAuction = new Auction(
                 "auc-persist", skin, sellerAccount.getId(), 1_000_000,
                 LocalDateTime.now().minusMinutes(5), LocalDateTime.now().plusMinutes(45));

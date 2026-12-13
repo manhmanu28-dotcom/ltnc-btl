@@ -4,6 +4,7 @@ import com.auction.client.model.AuctionSummary;
 import com.auction.client.service.AuctionListService;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.service.AuctionManager;
 import org.junit.jupiter.api.AfterEach;
@@ -38,7 +39,8 @@ class AuctionListServiceTest {
 
     @Test
     void readsAuctionFromRealSocketServer() throws IOException {
-        Item item = new Item("ITEM-CLIENT", "AK-47 | Asiimov", "Skin CS2 · Field-Tested", 2_500_000);
+        Item item = ItemFactory.createItem(ItemFactory.ItemType.RIFLE,
+                "ITEM-CLIENT", "AK-47 | Asiimov", "Skin CS2 · Field-Tested", 2_500_000, null);
         Auction auction = new Auction("AUC-CLIENT", item, "SELLER-CLIENT", 50_000,
                 LocalDateTime.now().plusHours(1), LocalDateTime.now().plusHours(2));
         manager.registerAuction(auction);

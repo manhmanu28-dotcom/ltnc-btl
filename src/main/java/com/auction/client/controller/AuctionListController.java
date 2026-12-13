@@ -703,7 +703,12 @@ public class AuctionListController implements AutoCloseable {
                 var skin = picker.getSelectedSkin();
                 String desc = "Skin CS2 · " + skin.group() + " / " + skin.weapon()
                         + "\nĐộ hao mòn: " + wearField.getValue();
-                String category = "OTHER";
+                String category = switch (skin.group()) {
+                    case "Knives" -> "KNIFE";
+                    case "Gloves" -> "GLOVE";
+                    case "Pistols" -> "PISTOL";
+                    default -> "RIFLE";
+                };
                 double startingPrice = parseVndCurrency(priceField.getText());
                 double minIncrement = parseVndCurrency(incrementField.getText());
                 int duration = Integer.parseInt(durationField.getText().trim());

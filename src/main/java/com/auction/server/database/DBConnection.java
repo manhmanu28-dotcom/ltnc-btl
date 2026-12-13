@@ -542,6 +542,7 @@ public class DBConnection {
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(120)",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT ''",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(32) DEFAULT ''",
+                    "ALTER TABLE items DROP CONSTRAINT IF EXISTS items_category_check",
                     "CREATE TABLE IF NOT EXISTS user_collections ("
                             + "id VARCHAR(64) PRIMARY KEY, "
                             + "owner_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
@@ -727,7 +728,7 @@ public class DBConnection {
                 + "    title TEXT NOT NULL,\n"
                 + "    description TEXT,\n"
                 + "    starting_price REAL NOT NULL CHECK(starting_price >= 0),\n"
-                + "    category TEXT CHECK(category IN ('ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,\n"
+                + "    category TEXT CHECK(category IN ('RIFLE', 'PISTOL', 'KNIFE', 'GLOVE', 'ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,\n"
                 + "    extra_attributes TEXT,\n"
                 + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
                 + "    FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE\n"
@@ -862,7 +863,7 @@ public class DBConnection {
                 + "    title VARCHAR(255) NOT NULL,\n"
                 + "    description TEXT,\n"
                 + "    starting_price DOUBLE PRECISION NOT NULL CHECK(starting_price >= 0),\n"
-                + "    category VARCHAR(32) CHECK(category IN ('ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,\n"
+                + "    category VARCHAR(32) CHECK(category IN ('RIFLE', 'PISTOL', 'KNIFE', 'GLOVE', 'ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,\n"
                 + "    extra_attributes TEXT,\n"
                 + "    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n"
                 + ");\n"

@@ -88,7 +88,7 @@ Hệ thống áp dụng kế thừa và đa hình từ lớp trừu tượng `Us
   - Khử hoàn toàn truy vấn N+1 cho bảng quản trị Admin (`UserDAO`, `WarningDAO`) và bổ sung **Socket Heartbeat** (`AuctionSocketClient`) giữ kết nối TCP ổn định lâu dài qua Cloud Proxy.
   - `AuctionPersistenceService` đồng bộ hai chiều với toàn bộ 10 DAO: tự động lưu và khôi phục tài khoản, sản phẩm, phiên đấu giá, lượt đặt giá, Anti-sniping, người theo dõi, thông báo, lịch sử ví và bộ sưu tập vật phẩm.
 - **Core OOP, Concurrency Engine & Thuật toán nâng cao:**
-  - Cây kế thừa `BaseEntity` → `User` (`Bidder`, `Seller`, `Admin`), `Item` (vật phẩm CS2 Skins), `Auction` và `BidTransaction` bất biến.
+  - Cây kế thừa `BaseEntity` → `User` (`Bidder`, `Seller`, `Admin`), `Item` (`RifleItem`, `PistolItem`, `KnifeItem`, `GloveItem`) kèm `ItemFactory` (`EnumMap` registry), `Auction` và `BidTransaction` bất biến.
   - Mỗi phiên `Auction` khóa bằng `ReentrantLock(true)` (FIFO) độc lập, kết hợp **Escrow Hold** trên `Bidder` (`tryHold`, `releaseHold`, `settleHold`) và bản chụp bất biến `AuctionSnapshot`.
   - State Machine chuẩn `OPEN` → `RUNNING` → `FINISHED` → `PAID` / `CANCELED` với `ScheduledExecutorService`, **Auto-Bidding (`PriorityQueue<AutoBidConfig>`)** có fallback khi hết số dư khả dụng, và **Anti-sniping** tự động gia hạn thêm `60 giây`.
 - **Giao diện BIDION JavaFX 17 — 1 Cửa sổ duy nhất (`EmbeddedView` SPA), 150 Ảnh CS2 Skins, 8 Font nhúng & CS2 Tactical Dark:**
@@ -202,7 +202,7 @@ ltnc-btl/
     │   │       ├── exception/           # AuctionException, InvalidBidException, AuctionClosedException, InvalidStateTransitionException
     │   │       ├── model/
     │   │       │   ├── entity/          # BaseEntity, User, Bidder, Seller, Admin
-    │   │       │   ├── item/            # Item (Vật phẩm đấu giá CS2 kế thừa BaseEntity)
+    │   │       │   ├── item/            # Item (abstract), RifleItem, PistolItem, KnifeItem, GloveItem, ItemFactory
     │   │       │   └── auction/         # Auction, AuctionStatus, AuctionSnapshot, BidTransaction, AutoBidConfig
     │   │       ├── network/             # AuctionServer, ClientHandler, SocketBroadcastManager, AuctionSocketClient (Heartbeat), ServerEndpoint
     │   │       │   └── protocol/        # ActionType (42 actions), SocketRequest, SocketResponse, JsonProtocolUtil
@@ -265,11 +265,40 @@ classDiagram
     class Admin
 
     class Item {
+        <<abstract>>
         -String title
         -String description
         -double startingPrice
-        +getSpecificDetails() String
-        +printInfo() String
+        +getCategoryCode()* String
+        +calculateInspectionFee(double)* double
+        +getSpecificDetails()* String
+    }
+
+    class RifleItem {
+        -String weaponModel
+        -String wearCondition
+        -boolean statTrak
+    }
+
+    class PistolItem {
+        -String weaponModel
+        -String wearCondition
+    }
+
+    class KnifeItem {
+        -String knifeType
+        -String wearCondition
+        -int patternIndex
+    }
+
+    class GloveItem {
+        -String gloveSeries
+        -String wearCondition
+    }
+
+    class ItemFactory {
+        +createItem(ItemType, ...) Item
+        +resolveType(String, String, String) ItemType
     }
 
     class Auction {
@@ -344,6 +373,11 @@ classDiagram
     User <|-- Bidder
     User <|-- Seller
     User <|-- Admin
+    Item <|-- RifleItem
+    Item <|-- PistolItem
+    Item <|-- KnifeItem
+    Item <|-- GloveItem
+    ItemFactory ..> Item : creates
     Auction *-- Item
     Auction *-- AuctionStatus
     Auction *-- BidTransaction

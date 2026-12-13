@@ -10,7 +10,12 @@ import com.auction.server.model.auction.BidTransaction;
 import com.auction.server.model.entity.Admin;
 import com.auction.server.model.entity.Bidder;
 import com.auction.server.model.entity.Seller;
+import com.auction.server.model.item.GloveItem;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.ItemFactory;
+import com.auction.server.model.item.KnifeItem;
+import com.auction.server.model.item.PistolItem;
+import com.auction.server.model.item.RifleItem;
 import com.auction.server.service.AuctionManager;
 import com.auction.server.service.AuctionObserver;
 import org.junit.jupiter.api.AfterEach;
@@ -49,11 +54,17 @@ class AuctionConcurrencyTest {
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();
 
-        macbookItem = new Item(
+        Map<String, Object> attrs = new HashMap<>();
+        attrs.put("knifeType", "Karambit");
+        attrs.put("wearCondition", "Factory New (FN)");
+        attrs.put("patternIndex", 387);
+        macbookItem = ItemFactory.createItem(
+                ItemFactory.ItemType.KNIFE,
                 "ITEM-001",
                 "★ Karambit | Doppler",
                 "Skin CS2 · Knives / Karambit (Factory New)",
-                10_000_000
+                10_000_000,
+                attrs
         );
 
         seller = new Seller("SELLER-01", "cs2_store", "hash123", "store@bidion.vn");
@@ -78,8 +89,11 @@ class AuctionConcurrencyTest {
         assertTrue(seller.canCreateAuction());
         assertFalse(admin.canBid());
 
+        assertInstanceOf(KnifeItem.class, macbookItem);
+        assertEquals("KNIFE", macbookItem.getCategoryCode());
         assertTrue(macbookItem.printInfo().contains("Karambit"));
-        assertTrue(macbookItem.getSpecificDetails().contains("Skin CS2"));
+        assertTrue(macbookItem.getSpecificDetails().contains("#387"));
+        assertEquals(350_000, macbookItem.calculateInspectionFee(10_000_000));
         assertTrue(bidder.printInfo().contains("BIDDER"));
         assertTrue(seller.printInfo().contains("SELLER"));
     }
@@ -387,8 +401,24 @@ class AuctionConcurrencyTest {
         assertEquals(AuctionStatus.RUNNING, snapshot.getStatus());
         assertEquals(10_000_000, snapshot.getMinimumNextBid());
 
-        Item defaultDescItem = new Item("SKIN-SAFE", "AWP | Asiimov", null, 1_000_000);
-        assertEquals("Vật phẩm đấu giá CS2", defaultDescItem.getSpecificDetails());
+        // ItemFactory null-safe, ép kiểu an toàn & tương thích ngược bản ghi cũ
+        Item rifle = ItemFactory.createItem(ItemFactory.ItemType.RIFLE, "RIFLE-SAFE",
+                "StatTrak™ AK-47 | Asiimov", "Skin CS2\nĐộ hao mòn: Minimal Wear (MW)", 5_000_000, null);
+        assertInstanceOf(RifleItem.class, rifle);
+        assertTrue(rifle.getSpecificDetails().contains("AK-47"));
+        assertTrue(rifle.getSpecificDetails().contains("Minimal Wear"));
+        assertTrue(((RifleItem) rifle).isStatTrak());
+        assertEquals(105_000, rifle.calculateInspectionFee(5_000_000));
+
+        Item pistol = ItemFactory.createItem(ItemFactory.ItemType.PISTOL, "PISTOL-1",
+                "USP-S | Kill Confirmed", "", 2_000_000, Map.of("wearCondition", "Factory New (FN)"));
+        assertInstanceOf(PistolItem.class, pistol);
+        assertEquals(35_000, pistol.calculateInspectionFee(2_000_000));
+
+        assertEquals(ItemFactory.ItemType.GLOVE,
+                ItemFactory.resolveType("ART", "★ Sport Gloves | Vice", "Skin CS2 · Gloves"));
+        assertEquals(ItemFactory.ItemType.KNIFE,
+                ItemFactory.resolveType("OTHER", "★ Butterfly Knife | Fade", "Skin CS2 · Knives"));
     }
 
     @Test
@@ -561,6 +591,16 @@ class AuctionConcurrencyTest {
         assertThrows(IllegalArgumentException.class, () -> seller.setRating(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setStartingPrice(-1));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setTitle("   "));
+        assertThrows(IllegalArgumentException.class, () -> macbookItem.calculateInspectionFee(-5));
+
+        Item glove = ItemFactory.createItem(ItemFactory.ItemType.GLOVE, "GLV-1",
+                "★ Sport Gloves | Pandora's Box", "Skin CS2", 50_000_000,
+                Map.of("wearCondition", "Minimal Wear (MW)"));
+        assertInstanceOf(GloveItem.class, glove);
+        assertEquals(1_080_000, glove.calculateInspectionFee(50_000_000));
+        assertThrows(IllegalArgumentException.class,
+                () -> ItemFactory.createItem(ItemFactory.ItemType.KNIFE, "KNF-BAD", "★ Karambit", "", 1000,
+                        Map.of("patternIndex", 1500)));
 
         // Kiểm tra Lifecycle Monitor không chết khi 1 observer ném RuntimeException
         auctionManager.addGlobalObserver(new AuctionObserver() {
