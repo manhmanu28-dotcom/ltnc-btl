@@ -48,6 +48,8 @@ public final class AuctionRoomController implements AutoCloseable {
     private final Label bidCount = label("0 lượt trả giá", "muted");
     private final TextField amount = new TextField();
     private final Button submit = new Button("Đặt giá ngay");
+    private final TextField autoBidMax = new TextField();
+    private final Button autoBidSubmit = new Button("Bật Auto-Bid");
     private final Button stopAuctionButton = new Button("Dừng phiên & Chốt giá ngay");
     private final Button sellerProfileButton = new Button("Xem trang người bán & Theo dõi →");
     private final HBox increments = new HBox(8);
@@ -191,6 +193,13 @@ public final class AuctionRoomController implements AutoCloseable {
         submit.setMaxWidth(Double.MAX_VALUE);
         submit.setOnAction(event -> placeBid());
 
+        autoBidMax.setPromptText("Giá trần tối đa, ví dụ 12000000");
+        autoBidMax.setAccessibleText("Mức giá tối đa Auto-Bid được phép đặt, đơn vị đồng");
+        autoBidMax.setOnAction(event -> registerAutoBid());
+        autoBidSubmit.getStyleClass().add("secondary-button");
+        autoBidSubmit.setMaxWidth(Double.MAX_VALUE);
+        autoBidSubmit.setOnAction(event -> registerAutoBid());
+
         stopAuctionButton.getStyleClass().add("primary-button");
         stopAuctionButton.setStyle("-fx-background-color: #d97706; -fx-text-fill: white;");
         stopAuctionButton.setMaxWidth(Double.MAX_VALUE);
@@ -201,7 +210,10 @@ public final class AuctionRoomController implements AutoCloseable {
         rules.setWrapText(true);
         leader.setWrapText(true);
         feedback.setWrapText(true);
-        bidControls.getChildren().setAll(amount, increments, submit);
+        Label autoBidHint = label("Auto-Bid tự nâng giá theo bước giá của phiên, không vượt quá giá trần.", "form-hint");
+        autoBidHint.setWrapText(true);
+        bidControls.getChildren().setAll(amount, increments, submit,
+                new Separator(), label("ĐẤU GIÁ TỰ ĐỘNG", "eyebrow"), autoBidMax, autoBidHint, autoBidSubmit);
         VBox bid = new VBox(12, label("THỜI GIAN CÒN LẠI", "eyebrow"), countdown,
                 new Separator(), label("GIÁ CAO NHẤT HIỆN TẠI", "eyebrow"), price,
                 leader, rules, bidControls, stopAuctionButton, feedback);
@@ -337,6 +349,35 @@ public final class AuctionRoomController implements AutoCloseable {
         }));
     }
 
+    private void registerAutoBid() {
+        if (isSellerView() || autoBidSubmit.isDisabled() || snapshot == null) return;
+        double maxBid;
+        try {
+            String text = autoBidMax.getText().strip();
+            if (!text.matches("[0-9]+(\\.[0-9]{1,2})?")) throw new IllegalArgumentException();
+            maxBid = Double.parseDouble(text);
+            if (!Double.isFinite(maxBid) || maxBid < snapshot.minimumNextBid()) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException error) {
+            feedback.setText("Giá trần phải là số hợp lệ và ít nhất " + money.format(snapshot.minimumNextBid()) + ".");
+            return;
+        }
+        busy = true;
+        updateControls();
+        feedback.setText("Đang đăng ký Auto-Bid với giá trần " + money.format(maxBid) + "…");
+        service.registerAutoBid(maxBid, snapshot.increment()).whenComplete((message, error) -> Platform.runLater(() -> {
+            if (closed) return;
+            busy = false;
+            if (error != null) {
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                feedback.setText(cause.getMessage());
+                service.refresh();
+            } else {
+                feedback.setText(message + " Giá trần: " + money.format(maxBid) + ".");
+            }
+            updateControls();
+        }));
+    }
+
     private void stopAuctionEarly() {
         if (!isOwnAuction() || stopAuctionButton.isDisabled() || snapshot == null) return;
 
@@ -428,9 +469,12 @@ public final class AuctionRoomController implements AutoCloseable {
         boolean disabled = hideBidding || !ready || busy || !session.client().isConnected() || snapshot == null
                 || !"RUNNING".equals(snapshot.status()) || remainingSeconds() == 0;
         submit.setDisable(disabled);
+        autoBidSubmit.setDisable(disabled);
         amount.setDisable(disabled);
+        autoBidMax.setDisable(disabled);
         increments.setDisable(disabled);
         submit.setText(busy ? "Đang gửi giá…" : "Đặt giá ngay");
+        autoBidSubmit.setText(busy ? "Đang đăng ký…" : "Bật Auto-Bid");
     }
 
     private String input(double value) { return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
