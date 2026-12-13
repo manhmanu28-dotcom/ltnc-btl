@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS items (
     title TEXT NOT NULL,
     description TEXT,
     starting_price REAL NOT NULL CHECK(starting_price >= 0),
-    category TEXT CHECK(category IN ('ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,
+    category TEXT CHECK(category IN ('RIFLE', 'PISTOL', 'KNIFE', 'GLOVE', 'ELECTRONICS', 'ART', 'VEHICLE', 'OTHER')) NOT NULL,
     extra_attributes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS pending_auctions (
     seller_username TEXT NOT NULL,
     title TEXT NOT NULL,
     description TEXT DEFAULT '',
-    category TEXT NOT NULL DEFAULT 'ELECTRONICS',
+    category TEXT NOT NULL DEFAULT 'RIFLE',
     starting_price REAL NOT NULL CHECK(starting_price >= 0),
     min_increment REAL NOT NULL DEFAULT 50000.0,
     duration_minutes INTEGER NOT NULL DEFAULT 60,
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS user_collections (
     seller_username TEXT DEFAULT '',
     title TEXT NOT NULL,
     description TEXT DEFAULT '',
-    category TEXT NOT NULL DEFAULT 'ELECTRONICS',
+    category TEXT NOT NULL DEFAULT 'RIFLE',
     winning_price REAL NOT NULL CHECK(winning_price >= 0),
     won_at TEXT NOT NULL,
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE

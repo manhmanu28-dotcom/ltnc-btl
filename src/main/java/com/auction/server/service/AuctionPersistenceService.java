@@ -440,7 +440,7 @@ public final class AuctionPersistenceService implements AuctionObserver {
     }
 
     private static String resolveItemCategory(Item item) {
-        return "OTHER";
+        return item != null ? item.getCategoryCode() : "RIFLE";
     }
 
     private static AuctionStatus parseStatus(String raw) {

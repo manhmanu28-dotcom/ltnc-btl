@@ -3,6 +3,7 @@ package com.auction.server;
 import com.auction.server.model.auction.Auction;
 import com.auction.server.model.entity.Seller;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.AuctionServer;
 import com.auction.server.network.AuctionSocketClient;
 import com.auction.server.network.ClientHandler;
@@ -61,11 +62,13 @@ class SocketNetworkAndAlgorithmTest {
         auctionManager = AuctionManager.getInstance();
         auctionManager.clearAll();
 
-        Item skinItem = new Item(
+        Item skinItem = ItemFactory.createItem(
+                ItemFactory.ItemType.RIFLE,
                 "ITEM-CS2-01",
                 "AWP | Dragon Lore",
                 "Skin CS2 · Sniper Rifles / AWP (Factory New)",
-                20_000_000
+                20_000_000,
+                Map.of("wearCondition", "Factory New (FN)")
         );
 
         Seller seller = new Seller("SELLER-CS2", "dragon_vault", "hash", "vault@bidion.vn");

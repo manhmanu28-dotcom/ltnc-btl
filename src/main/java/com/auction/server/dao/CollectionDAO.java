@@ -67,7 +67,7 @@ public class CollectionDAO {
         String safeSellerUsername = sellerUsername != null ? sellerUsername.trim() : "";
         String safeTitle = (title != null && !title.isBlank()) ? title.trim() : safeAuctionId;
         String safeDescription = description != null ? description.trim() : "";
-        String safeCategory = (category != null && !category.isBlank()) ? category.trim().toUpperCase() : "OTHER";
+        String safeCategory = (category != null && !category.isBlank()) ? category.trim().toUpperCase() : "RIFLE";
         double safePrice = (Double.isFinite(winningPrice) && winningPrice >= 0.0) ? winningPrice : 0.0;
         String safeWonAt = (wonAt != null ? wonAt : LocalDateTime.now()).toString();
 
@@ -142,7 +142,7 @@ public class CollectionDAO {
                                     sellerUsername != null ? sellerUsername : "",
                                     title != null ? title : auctionId,
                                     description != null ? description : "",
-                                    category != null ? category : "OTHER",
+                                    category != null ? category : "RIFLE",
                                     Math.max(0.0, price),
                                     (wonAt != null && !wonAt.isBlank()) ? wonAt : LocalDateTime.now().toString()));
                         }

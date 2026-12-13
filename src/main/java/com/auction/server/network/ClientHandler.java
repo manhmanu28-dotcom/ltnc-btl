@@ -20,6 +20,7 @@ import com.auction.server.model.entity.Seller;
 import com.auction.server.model.entity.User;
 import com.auction.server.service.AuthenticationService;
 import com.auction.server.model.item.Item;
+import com.auction.server.model.item.ItemFactory;
 import com.auction.server.network.protocol.ActionType;
 import com.auction.server.network.protocol.JsonProtocolUtil;
 import com.auction.server.network.protocol.SocketRequest;
@@ -876,9 +877,6 @@ public class ClientHandler implements Runnable, Closeable {
         }
 
         String categoryStr = request.getPayloadString("category");
-        String resolvedCategory = (categoryStr != null && !categoryStr.isBlank())
-                ? categoryStr.trim().toUpperCase()
-                : "OTHER";
 
         String title = request.getPayloadString("title");
         if (title == null || title.isEmpty()) {
@@ -898,7 +896,9 @@ public class ClientHandler implements Runnable, Closeable {
         }
         int durationMinutes = Math.max(1, request.getPayloadInt("durationMinutes", 60));
 
-        new Item("CHK-" + UUID.randomUUID().toString().substring(0, 8), title, description, startingPrice);
+        ItemFactory.ItemType itemType = ItemFactory.resolveType(categoryStr, title, description);
+        ItemFactory.createItem(itemType, "CHK-" + UUID.randomUUID().toString().substring(0, 8),
+                title, description, startingPrice, request.getPayload());
 
         String sellerUsername = resolveSellerUsername(sellerId.trim(), new UserDAO(), new HashMap<>());
         PendingAuctionDAO pendingDAO = new PendingAuctionDAO();
@@ -907,7 +907,7 @@ public class ClientHandler implements Runnable, Closeable {
                 sellerUsername,
                 title.trim(),
                 description,
-                resolvedCategory,
+                itemType.name(),
                 startingPrice,
                 minIncrement,
                 durationMinutes);
@@ -969,8 +969,11 @@ public class ClientHandler implements Runnable, Closeable {
             throw new IllegalStateException("Không thể cập nhật trạng thái duyệt cho đơn " + pending.id());
         }
 
+        ItemFactory.ItemType itemType = ItemFactory.resolveType(
+                pending.category(), pending.title(), pending.description());
         String itemId = "ITEM-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        Item item = new Item(itemId, pending.title(), pending.description(), pending.startingPrice());
+        Item item = ItemFactory.createItem(itemType, itemId, pending.title(), pending.description(),
+                pending.startingPrice(), Map.of());
 
         String auctionId = "AUC-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         LocalDateTime startTime = LocalDateTime.now().minusSeconds(1);
