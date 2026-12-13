@@ -60,6 +60,18 @@ public final class AuctionRoomService implements AutoCloseable {
         }, worker);
     }
 
+    public synchronized CompletableFuture<String> registerAutoBid(double maxBid, double increment) {
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Phòng đã đóng."));
+        return CompletableFuture.supplyAsync(() -> {
+            SocketResponse response = checked(client.sendRequest(
+                    SocketRequest.of(ActionType.AUTO_BID, null, auctionId)
+                            .putPayload("maxBid", maxBid)
+                            .putPayload("increment", increment)));
+            publish(request(ActionType.GET_AUCTION_DETAIL));
+            return response.getMessage();
+        }, worker);
+    }
+
     public synchronized CompletableFuture<String> closeAuction() {
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Phòng đã đóng."));
         return CompletableFuture.supplyAsync(() -> {
