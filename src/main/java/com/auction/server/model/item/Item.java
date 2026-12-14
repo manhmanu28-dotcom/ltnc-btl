@@ -4,11 +4,11 @@ import com.auction.server.model.entity.BaseEntity;
 
 /**
  * Item: Lớp trừu tượng gốc cho mọi vật phẩm đấu giá CS2 trên sàn BIDION (Abstraction & Polymorphism).
- * Phân cấp thành 4 lớp con theo đúng 4 nhóm vũ khí/vật phẩm trong kho CS2:
- * - RifleItem  : Súng trường & Súng bắn tỉa (AK-47, M4A4, M4A1-S, AWP...)
- * - PistolItem : Súng lục (USP-S, Glock-18, Desert Eagle, P250...)
- * - KnifeItem  : Dao cận chiến hạng hiếm ★ (Karambit, Butterfly Knife, M9 Bayonet...)
- * - GloveItem  : Găng tay hạng hiếm ★ (Sport Gloves, Specialist Gloves...)
+ * Phân cấp thành 4 lớp con khớp đúng 4 nhóm trong {@code SkinCatalog.GROUPS}:
+ * - {@link RifleItem}  : Nhóm Rifles (AK-47, M4A4, M4A1-S, AWP...)
+ * - {@link PistolItem} : Nhóm Pistols (USP-S, Glock-18, Desert Eagle, P250...)
+ * - {@link KnifeItem}  : Nhóm Knives (Karambit, Butterfly Knife, M9 Bayonet...)
+ * - {@link GloveItem}  : Nhóm Gloves (Sport Gloves, Specialist Gloves...)
  */
 public abstract class Item extends BaseEntity {
     private String title;
@@ -22,12 +22,6 @@ public abstract class Item extends BaseEntity {
         setStartingPrice(startingPrice);
     }
 
-    protected static void validateTradePrice(double tradePrice) {
-        if (!Double.isFinite(tradePrice) || tradePrice < 0.0) {
-            throw new IllegalArgumentException("Giá trị giao dịch để tính phí giám định phải là số hữu hạn không âm!");
-        }
-    }
-
     // --- CÁC PHƯƠNG THỨC ĐA HÌNH (Polymorphism) ---
 
     /**
@@ -36,16 +30,13 @@ public abstract class Item extends BaseEntity {
     public abstract String getCategoryCode();
 
     /**
-     * Mỗi hạng mục skin CS2 có mức phí giám định Float/Pattern & bảo hiểm ký quỹ giao dịch khác nhau:
-     * - PistolItem : Phí cơ bản thấp cho súng phụ.
-     * - RifleItem  : Phí giám định Float & độ nguyên vẹn Sticker cho súng chủ lực.
-     * - GloveItem  : Phí giám định bề mặt & bảo hiểm ký quỹ vật phẩm hiếm ★.
-     * - KnifeItem  : Phí giám định Pattern Index / Doppler / Fade cao cấp cho dao hiếm ★.
+     * Tên nhóm hiển thị khớp với {@code SkinCatalog.GROUPS} (Rifles, Pistols, Knives, Gloves).
      */
-    public abstract double calculateInspectionFee(double tradePrice);
+    public abstract String getGroupDisplayName();
 
     /**
-     * Trả về thông tin đặc thù của từng nhóm vật phẩm CS2 để hiển thị và ghi nhận hồ sơ sản phẩm.
+     * Trả về thông tin đặc thù thật có trên sàn (nhóm vũ khí, tên vũ khí, độ hao mòn)
+     * để lưu cột {@code extra_attributes} trong {@code ItemDAO} và hiển thị qua {@link #printInfo()}.
      */
     public abstract String getSpecificDetails();
 

@@ -57,7 +57,6 @@ class AuctionConcurrencyTest {
         Map<String, Object> attrs = new HashMap<>();
         attrs.put("knifeType", "Karambit");
         attrs.put("wearCondition", "Factory New (FN)");
-        attrs.put("patternIndex", 387);
         macbookItem = ItemFactory.createItem(
                 ItemFactory.ItemType.KNIFE,
                 "ITEM-001",
@@ -91,9 +90,9 @@ class AuctionConcurrencyTest {
 
         assertInstanceOf(KnifeItem.class, macbookItem);
         assertEquals("KNIFE", macbookItem.getCategoryCode());
+        assertEquals("Knives", macbookItem.getGroupDisplayName());
         assertTrue(macbookItem.printInfo().contains("Karambit"));
-        assertTrue(macbookItem.getSpecificDetails().contains("#387"));
-        assertEquals(350_000, macbookItem.calculateInspectionFee(10_000_000));
+        assertTrue(macbookItem.getSpecificDetails().contains("Factory New (FN)"));
         assertTrue(bidder.printInfo().contains("BIDDER"));
         assertTrue(seller.printInfo().contains("SELLER"));
     }
@@ -401,19 +400,21 @@ class AuctionConcurrencyTest {
         assertEquals(AuctionStatus.RUNNING, snapshot.getStatus());
         assertEquals(10_000_000, snapshot.getMinimumNextBid());
 
-        // ItemFactory null-safe, ép kiểu an toàn & tương thích ngược bản ghi cũ
+        // ItemFactory null-safe, trích xuất model + độ hao mòn thật & tương thích ngược bản ghi cũ
         Item rifle = ItemFactory.createItem(ItemFactory.ItemType.RIFLE, "RIFLE-SAFE",
-                "StatTrak™ AK-47 | Asiimov", "Skin CS2\nĐộ hao mòn: Minimal Wear (MW)", 5_000_000, null);
+                "AK-47 | Asiimov", "Skin CS2\nĐộ hao mòn: Minimal Wear (MW)", 5_000_000, null);
         assertInstanceOf(RifleItem.class, rifle);
+        assertEquals("RIFLE", rifle.getCategoryCode());
+        assertEquals("Rifles", rifle.getGroupDisplayName());
         assertTrue(rifle.getSpecificDetails().contains("AK-47"));
         assertTrue(rifle.getSpecificDetails().contains("Minimal Wear"));
-        assertTrue(((RifleItem) rifle).isStatTrak());
-        assertEquals(105_000, rifle.calculateInspectionFee(5_000_000));
 
         Item pistol = ItemFactory.createItem(ItemFactory.ItemType.PISTOL, "PISTOL-1",
                 "USP-S | Kill Confirmed", "", 2_000_000, Map.of("wearCondition", "Factory New (FN)"));
         assertInstanceOf(PistolItem.class, pistol);
-        assertEquals(35_000, pistol.calculateInspectionFee(2_000_000));
+        assertEquals("PISTOL", pistol.getCategoryCode());
+        assertEquals("Pistols", pistol.getGroupDisplayName());
+        assertTrue(pistol.getSpecificDetails().contains("USP-S"));
 
         assertEquals(ItemFactory.ItemType.GLOVE,
                 ItemFactory.resolveType("ART", "★ Sport Gloves | Vice", "Skin CS2 · Gloves"));
@@ -591,16 +592,14 @@ class AuctionConcurrencyTest {
         assertThrows(IllegalArgumentException.class, () -> seller.setRating(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setStartingPrice(-1));
         assertThrows(IllegalArgumentException.class, () -> macbookItem.setTitle("   "));
-        assertThrows(IllegalArgumentException.class, () -> macbookItem.calculateInspectionFee(-5));
 
         Item glove = ItemFactory.createItem(ItemFactory.ItemType.GLOVE, "GLV-1",
                 "★ Sport Gloves | Pandora's Box", "Skin CS2", 50_000_000,
                 Map.of("wearCondition", "Minimal Wear (MW)"));
         assertInstanceOf(GloveItem.class, glove);
-        assertEquals(1_080_000, glove.calculateInspectionFee(50_000_000));
-        assertThrows(IllegalArgumentException.class,
-                () -> ItemFactory.createItem(ItemFactory.ItemType.KNIFE, "KNF-BAD", "★ Karambit", "", 1000,
-                        Map.of("patternIndex", 1500)));
+        assertEquals("GLOVE", glove.getCategoryCode());
+        assertEquals("Gloves", glove.getGroupDisplayName());
+        assertTrue(glove.getSpecificDetails().contains("Sport Gloves"));
 
         // Kiểm tra Lifecycle Monitor không chết khi 1 observer ném RuntimeException
         auctionManager.addGlobalObserver(new AuctionObserver() {

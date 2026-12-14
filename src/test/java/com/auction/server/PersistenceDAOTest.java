@@ -76,8 +76,7 @@ public class PersistenceDAOTest {
         Item rifle = ItemFactory.createItem(ItemFactory.ItemType.RIFLE,
                 "item-1", "AK-47 | Asiimov", "Độ hao mòn: Field-Tested (FT)", 3_500_000, Map.of());
         Item knife = ItemFactory.createItem(ItemFactory.ItemType.KNIFE,
-                "item-2", "★ Karambit | Doppler", "Độ hao mòn: Factory New (FN)", 45_000_000,
-                Map.of("patternIndex", 412));
+                "item-2", "★ Karambit | Doppler", "Độ hao mòn: Factory New (FN)", 45_000_000, Map.of());
         Item glove = ItemFactory.createItem(ItemFactory.ItemType.GLOVE,
                 "item-3", "★ Sport Gloves | Vice", "Độ hao mòn: Minimal Wear (MW)", 70_000_000, Map.of());
         Item pistol = ItemFactory.createItem(ItemFactory.ItemType.PISTOL,
