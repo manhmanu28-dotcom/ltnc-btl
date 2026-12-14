@@ -270,14 +270,13 @@ classDiagram
         -String description
         -double startingPrice
         +getCategoryCode()* String
-        +calculateInspectionFee(double)* double
+        +getGroupDisplayName()* String
         +getSpecificDetails()* String
     }
 
     class RifleItem {
         -String weaponModel
         -String wearCondition
-        -boolean statTrak
     }
 
     class PistolItem {
@@ -288,7 +287,6 @@ classDiagram
     class KnifeItem {
         -String knifeType
         -String wearCondition
-        -int patternIndex
     }
 
     class GloveItem {

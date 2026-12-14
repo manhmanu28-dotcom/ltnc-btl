@@ -6,8 +6,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * ItemFactory: Factory Method + EnumMap Registry Pattern khởi tạo các lớp vật phẩm CS2 kế thừa {@link Item}.
- * Tuân thủ Open/Closed Principle (OCP) và hỗ trợ tự động phân loại tương thích ngược cho cả dữ liệu CSDL cũ.
+ * ItemFactory: Factory Method + EnumMap Registry Pattern khởi tạo 4 lớp vật phẩm CS2 kế thừa {@link Item}.
+ * Chỉ sử dụng đúng các dữ liệu thực có trên sàn đấu giá (nhóm skin, mẫu vũ khí từ title, độ hao mòn từ description).
  */
 public final class ItemFactory {
 
@@ -32,8 +32,7 @@ public final class ItemFactory {
                 desc,
                 price,
                 parseString(attrs.get("weaponModel"), extractModelFromTitle(title, "Rifle")),
-                parseString(attrs.get("wearCondition"), extractWearFromDescription(desc, "Field-Tested (FT)")),
-                parseBoolean(attrs.get("statTrak"), title != null && title.contains("StatTrak"))
+                parseString(attrs.get("wearCondition"), extractWearFromDescription(desc, "Field-Tested (FT)"))
         ));
 
         registerCreator(ItemType.PISTOL, (id, title, desc, price, attrs) -> new PistolItem(
@@ -51,8 +50,7 @@ public final class ItemFactory {
                 desc,
                 price,
                 parseString(attrs.get("knifeType"), extractModelFromTitle(title, "Knife")),
-                parseString(attrs.get("wearCondition"), extractWearFromDescription(desc, "Factory New (FN)")),
-                parseInt(attrs.get("patternIndex"), 0)
+                parseString(attrs.get("wearCondition"), extractWearFromDescription(desc, "Factory New (FN)"))
         ));
 
         registerCreator(ItemType.GLOVE, (id, title, desc, price, attrs) -> new GloveItem(
@@ -113,7 +111,7 @@ public final class ItemFactory {
                     return ItemType.GLOVE;
                 }
                 default -> {
-                    // Bản ghi cũ ('ART', 'ELECTRONICS', 'OTHER'...) -> phân loại thông minh từ tên & mô tả skin
+                    // Bản ghi cũ ('ART', 'ELECTRONICS', 'OTHER'...) -> phân loại từ tên & mô tả skin
                 }
             }
         }
@@ -142,7 +140,7 @@ public final class ItemFactory {
         if (title == null || title.isBlank()) {
             return defaultValue;
         }
-        String cleaned = title.replace("★", "").replace("StatTrak™", "").trim();
+        String cleaned = title.replace("★", "").trim();
         int pipeIdx = cleaned.indexOf('|');
         String left = (pipeIdx > 0 ? cleaned.substring(0, pipeIdx) : cleaned).trim();
         return left.isEmpty() ? defaultValue : left;
@@ -165,35 +163,11 @@ public final class ItemFactory {
         return defaultValue;
     }
 
-    private static int parseInt(Object val, int defaultValue) {
-        if (val instanceof Number number) {
-            return number.intValue();
-        }
-        if (val instanceof String str) {
-            try {
-                return Integer.parseInt(str.trim());
-            } catch (NumberFormatException ignored) {
-                return defaultValue;
-            }
-        }
-        return defaultValue;
-    }
-
     private static String parseString(Object val, String defaultValue) {
         if (val == null) {
             return defaultValue;
         }
         String str = val.toString().trim();
         return str.isEmpty() ? defaultValue : str;
-    }
-
-    private static boolean parseBoolean(Object val, boolean defaultValue) {
-        if (val instanceof Boolean bool) {
-            return bool;
-        }
-        if (val instanceof String str) {
-            return Boolean.parseBoolean(str.trim());
-        }
-        return defaultValue;
     }
 }

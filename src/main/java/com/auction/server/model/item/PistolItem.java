@@ -22,10 +22,8 @@ public class PistolItem extends Item {
     }
 
     @Override
-    public double calculateInspectionFee(double tradePrice) {
-        validateTradePrice(tradePrice);
-        // Phí giám định Float cơ bản cho súng lục: 15.000đ + 1.0% giá trị giao dịch
-        return 15_000 + (tradePrice * 0.01);
+    public String getGroupDisplayName() {
+        return "Pistols";
     }
 
     @Override
