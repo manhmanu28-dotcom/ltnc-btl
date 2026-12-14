@@ -41,7 +41,7 @@ class AuctionRoomServiceTest {
                     name + "@example.com", 100_000_000));
         }
         auction = new Auction("LIVE-ROOM",
-                new RifleItem("ITEM", "AK-47 | Redline", "Live product", 1_000, "AK-47", "Field-Tested", false),
+                new RifleItem("ITEM", "AK-47 | Redline", "Live product", 1_000, "AK-47", "Field-Tested"),
                 "SELLER", 100, LocalDateTime.now().minusMinutes(1),
                 LocalDateTime.now().plusMinutes(10));
         auction.startAuction();
